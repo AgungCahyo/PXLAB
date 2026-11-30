@@ -72,15 +72,16 @@ describe("studio handoff and publish contract", () => {
     expect(parseStudioOrigin("https://user:pass@evil.example/steal")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000/editor?next=1")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000")
-    const previousNodeEnv = process.env.NODE_ENV
-    process.env.NODE_ENV = "production"
+    const env = process.env as { NODE_ENV?: string }
+    const previousNodeEnv = env.NODE_ENV
+    env.NODE_ENV = "production"
     try {
       process.env.STUDIO_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000,https://studio.pxlb.fun"
       expect([...studioOrigins()]).toEqual([PRODUCTION_STUDIO_ORIGIN])
       delete process.env.STUDIO_ORIGINS
       expect([...studioOrigins()]).toEqual([PRODUCTION_STUDIO_ORIGIN])
     } finally {
-      process.env.NODE_ENV = previousNodeEnv
+      env.NODE_ENV = previousNodeEnv
     }
     const nonce = "11111111-1111-4111-8111-111111111111"
     const html = handoffDocument("http://127.0.0.1:3000", nonce)
