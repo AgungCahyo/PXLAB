@@ -63,10 +63,13 @@ export default async function CreatePage({
             {copy.createTitle[lang]}
           </h1>
           <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-muted">{copy.createIntro[lang]}</p>
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap gap-4">
             <Link href={href(lang, "/dashboard")} className="text-[13px] font-medium text-[#ff4f00] hover:underline">
               {copy.createManageLink[lang]} →
             </Link>
+            <a href={`/api/studio/handoff?lang=${lang}`} className="text-[13px] font-medium text-fg hover:underline">
+              {copy.nav.studio[lang]} Next →
+            </a>
           </div>
         </div>
       </header>

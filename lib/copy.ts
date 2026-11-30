@@ -46,6 +46,7 @@ export const copy = {
     explore: { id: "Jelajah", en: "Explore" } satisfies Bi,
     space: { id: "Ruang (nanti)", en: "Space (later)" } satisfies Bi,
     create: { id: "Buat", en: "Create" } satisfies Bi,
+    studio: { id: "Studio", en: "Studio" } satisfies Bi,
     join: { id: "Gabung", en: "Join" } satisfies Bi,
     signIn: { id: "Masuk", en: "Sign in" } satisfies Bi,
     profile: { id: "Profil", en: "Profile" } satisfies Bi,

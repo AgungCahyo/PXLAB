@@ -20,6 +20,7 @@ import {
   createRecoveryState,
   verifyRecoveryTicket,
 } from "@/lib/auth/recovery"
+import { bumpStudioEpoch } from "@/lib/studio/epoch"
 import {
   ACCOUNT_PER_IP,
   DELETE_PER_USER,
@@ -392,6 +393,8 @@ export async function logoutAction(formData: FormData) {
   if (supabase) {
     // Explicit local scope: other devices stay signed in. The settings panel
     // offers the global and "others" variants as separate, deliberate actions.
+    // The epoch still invalidates a Studio session on another origin.
+    await bumpStudioEpoch(supabase)
     await supabase.auth.signOut({ scope: "local" })
   }
   const cookieStore = await cookies()
@@ -456,6 +459,7 @@ export async function changePasswordAction(
   if (error) return { error: reauth.nonce ? "reauth_failed" : mapRecoveryError(error) }
 
   // A new credential invalidates every other device, but keeps this session.
+  await bumpStudioEpoch(supabase)
   await supabase.auth.signOut({ scope: "others" })
   revalidatePath("/", "layout")
   return { ok: true, passwordChanged: true }
@@ -510,7 +514,10 @@ export async function signOutOtherDevicesAction(formData: FormData) {
   }
 
   const supabase = await createServerSupabase()
-  if (supabase) await supabase.auth.signOut({ scope: "others" })
+  if (supabase) {
+    await bumpStudioEpoch(supabase)
+    await supabase.auth.signOut({ scope: "others" })
+  }
   revalidatePath("/", "layout")
   redirect(`${href(lang, "/settings")}?session=others`)
 }
@@ -525,7 +532,10 @@ export async function signOutEverywhereAction(formData: FormData) {
   }
 
   const supabase = await createServerSupabase()
-  if (supabase) await supabase.auth.signOut({ scope: "global" })
+  if (supabase) {
+    await bumpStudioEpoch(supabase)
+    await supabase.auth.signOut({ scope: "global" })
+  }
   const cookieStore = await cookies()
   clearAuthCookies(cookieStore)
   cookieStore.delete(REMEMBER_COOKIE)

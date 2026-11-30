@@ -102,6 +102,13 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
             </Link>
           )
         })}
+        <a
+          href={member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, "/api/studio/handoff")}
+          className={itemClass(false)}
+          data-testid="nav-studio"
+        >
+          {copy.nav.studio[lang]}
+        </a>
         {!member ? (
           <>
             <Link
