@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { handoffDocument } from "@/lib/studio/bridge"
 import { openStudioHandoff, resetHandoffNonces, sealStudioHandoff } from "@/lib/studio/handoff"
 import { consumeHandoff, rememberHandoff, resetHandoffTickets, resolveSealedHandoff } from "@/lib/studio/handoff-store"
-import { parseStudioOrigin } from "@/lib/studio/origins"
+import { parseStudioOrigin, PRODUCTION_STUDIO_ORIGIN, studioOrigins } from "@/lib/studio/origins"
 import { pngSize, publishEpochAllowed, studioArtworkContent } from "@/lib/studio/publish"
 
 const SECRET = "test-studio-handoff-secret-32chars-min"
@@ -11,6 +11,7 @@ const SECRET = "test-studio-handoff-secret-32chars-min"
 describe("studio handoff and publish contract", () => {
   afterEach(() => {
     delete process.env.STUDIO_HANDOFF_SECRET
+    delete process.env.STUDIO_ORIGINS
     resetHandoffNonces()
     resetHandoffTickets()
   })
@@ -71,6 +72,16 @@ describe("studio handoff and publish contract", () => {
     expect(parseStudioOrigin("https://user:pass@evil.example/steal")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000/editor?next=1")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000")
+    const previousNodeEnv = process.env.NODE_ENV
+    process.env.NODE_ENV = "production"
+    try {
+      process.env.STUDIO_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000,https://studio.pxlb.fun"
+      expect([...studioOrigins()]).toEqual([PRODUCTION_STUDIO_ORIGIN])
+      delete process.env.STUDIO_ORIGINS
+      expect([...studioOrigins()]).toEqual([PRODUCTION_STUDIO_ORIGIN])
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv
+    }
     const nonce = "11111111-1111-4111-8111-111111111111"
     const html = handoffDocument("http://127.0.0.1:3000", nonce)
     expect(html).toContain(`#pxlb_nonce=${nonce}`)

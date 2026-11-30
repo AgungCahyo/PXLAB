@@ -1,5 +1,13 @@
 /** Studio Next origins that may call Community and receive a logout return. */
-const DEFAULT_STUDIO_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]
+const DEVELOPMENT_STUDIO_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]
+export const PRODUCTION_STUDIO_ORIGIN = "https://studio.pxlb.fun"
+
+export function isLocalOrigin(value: string): boolean {
+  const origin = parseStudioOrigin(value)
+  if (!origin) return false
+  const host = new URL(origin).hostname
+  return host === "localhost" || host === "127.0.0.1" || host === "::1"
+}
 
 /** Origin only: http(s), no userinfo, no path, no query, no hash. */
 export function parseStudioOrigin(value: string): string | null {
@@ -18,12 +26,17 @@ export function parseStudioOrigin(value: string): string | null {
 
 export function studioOrigins(): readonly string[] {
   const configured = process.env.STUDIO_ORIGINS?.split(",").map((item) => item.trim()).filter(Boolean)
-  const source = configured && configured.length > 0 ? configured : DEFAULT_STUDIO_ORIGINS
+  const production = process.env.NODE_ENV === "production"
+  const fallback = production ? [PRODUCTION_STUDIO_ORIGIN] : DEVELOPMENT_STUDIO_ORIGINS
+  const source = configured && configured.length > 0 ? configured : fallback
   const origins: string[] = []
   for (const item of source) {
     const origin = parseStudioOrigin(item)
-    if (origin && !origins.includes(origin)) origins.push(origin)
+    if (!origin || origins.includes(origin)) continue
+    if (production && isLocalOrigin(origin)) continue
+    origins.push(origin)
   }
+  if (production && origins.length === 0) return [PRODUCTION_STUDIO_ORIGIN]
   return origins
 }
 

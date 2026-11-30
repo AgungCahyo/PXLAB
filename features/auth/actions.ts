@@ -49,6 +49,7 @@ import { needsEmailVerification } from "@/lib/auth/verification"
 import { href, isLang, type Lang } from "@/lib/i18n"
 import { authDestination, loginHref, postAuthPath, verifyEmailHref } from "@/lib/paths"
 import { SITE_URL } from "@/lib/site"
+import { isLocalOrigin } from "@/lib/studio/origins"
 import { getSupabaseEnv } from "@/lib/supabase/env"
 import { createPublicSupabase } from "@/lib/supabase/public"
 import { createServerSupabase } from "@/lib/supabase/server"
@@ -72,7 +73,12 @@ function langOf(value: FormDataEntryValue | null): Lang {
 }
 
 function siteOrigin() {
-  return process.env.NEXT_PUBLIC_SITE_URL ?? SITE_URL
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") ?? ""
+  if (process.env.NODE_ENV === "production") {
+    if (configured && !isLocalOrigin(configured)) return configured
+    return SITE_URL
+  }
+  return configured || SITE_URL
 }
 
 function emailRedirect(lang: Lang, next: FormDataEntryValue | null) {
