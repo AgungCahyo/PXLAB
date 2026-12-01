@@ -35,7 +35,7 @@ export function CreationCard({
   const thumb = cover ? (
     <PixelArt src={cover} alt="" variant="thumb" framed={false} />
   ) : (
-    <div className="pixel-thumb bg-slate-100" />
+    <div className="pixel-thumb bg-soft" />
   )
 
   return (

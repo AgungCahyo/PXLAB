@@ -1,7 +1,18 @@
-import { PIXEL_CANVAS_AREA_MAX, PIXEL_CANVAS_MAX, PIXEL_CANVAS_MIN, PIXEL_PALETTE, PIXEL_SOURCE_ENCODING, PIXEL_SOURCE_VERSION_V2 } from "@/lib/pixel"
+import {
+  PIXEL_CANVAS_AREA_MAX,
+  PIXEL_CANVAS_MAX,
+  PIXEL_CANVAS_MIN,
+  PIXEL_PALETTE,
+  PIXEL_SOURCE_ENCODING,
+  PIXEL_SOURCE_VERSION_V2,
+  parseColorUsage,
+  type ColorUsageEntry,
+} from "@/lib/pixel"
 import { CREATION_CAPTION_MAX, CREATION_TITLE_MAX, PIXEL_PNG_MAX_BYTES } from "@/lib/site"
 
 const PNG_MAGIC = [137, 80, 78, 71, 13, 10, 26, 10]
+export const STUDIO_SOURCE_PREFIX = "studio-next/"
+const PROJECT_ID = /^[A-Za-z0-9_-]{8,160}$/
 
 export function isPng(bytes: Uint8Array): boolean {
   if (bytes.length < 24 || bytes.length > PIXEL_PNG_MAX_BYTES) return false
@@ -25,12 +36,27 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   return { width, height }
 }
 
-const PROJECT_ID = /^[A-Za-z0-9_-]{8,160}$/
+export function isStudioProjectId(value: string): boolean {
+  return PROJECT_ID.test(value)
+}
 
 export function studioSourcePath(projectId: string): string | null {
-  if (!PROJECT_ID.test(projectId)) return null
-  const path = `studio-next/${projectId}`
+  if (!isStudioProjectId(projectId)) return null
+  const path = `${STUDIO_SOURCE_PREFIX}${projectId}`
   return path.length <= 200 ? path : null
+}
+
+/** Extract validated Studio project ID from a stored `studio-next/{projectId}` path. */
+export function studioProjectIdFromSourcePath(sourcePath: unknown): string | null {
+  if (typeof sourcePath !== "string" || !sourcePath.startsWith(STUDIO_SOURCE_PREFIX)) return null
+  const candidate = sourcePath.slice(STUDIO_SOURCE_PREFIX.length)
+  return isStudioProjectId(candidate) ? candidate : null
+}
+
+/** Extract validated Studio project ID from a creation `content` JSON object. */
+export function studioProjectIdFromContent(content: unknown): string | null {
+  if (!content || typeof content !== "object") return null
+  return studioProjectIdFromSourcePath((content as { source_path?: unknown }).source_path)
 }
 
 /** Public artwork header. It points at the cover, not the editable Studio project. */
@@ -61,6 +87,26 @@ export function publishCaption(value: string): string | null {
   const text = value.trim()
   if (text.length > CREATION_CAPTION_MAX) return null
   return text
+}
+
+export function parsePublishColorUsage(raw: unknown): ColorUsageEntry[] | null {
+  if (typeof raw !== "string" || raw.trim().length === 0 || raw.length > 16_384) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    const usage = parseColorUsage(parsed)
+    if (!usage || usage.length > 256) return null
+    return usage
+  } catch {
+    return null
+  }
+}
+
+export function parsePublishAllowPngDownload(raw: unknown): boolean | null {
+  if (typeof raw !== "string") return null
+  const normalized = raw.trim().toLowerCase()
+  if (normalized === "true" || normalized === "1") return true
+  if (normalized === "false" || normalized === "0") return false
+  return null
 }
 
 /** Epoch check once studio_session_epoch exists. A missing table is not a match. */

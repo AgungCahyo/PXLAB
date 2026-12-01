@@ -43,12 +43,12 @@ export default async function ProfileEditPage({
       {/* Back navigation */}
       <BackButton
         fallbackHref={href(lang, "/settings")}
-        label={lang === "id" ? "Kembali" : "Back"}
+        label={copy.settingsBack[lang]}
       />
 
       {/* Page heading */}
       <div className="mt-4 mb-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6355d8]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ff4f00]">
           PXLB
         </p>
         <h1 className="mt-1.5 text-[22px] font-semibold tracking-tight text-fg sm:text-[26px]">

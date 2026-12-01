@@ -55,7 +55,7 @@ export function CornerBusyMark({
   return (
     <div
       className={cn(
-        "corner-busy pointer-events-none fixed z-[9999] flex h-10 w-10 items-center justify-center rounded-2xl border border-line bg-card shadow-xl shadow-slate-900/10 transition-opacity duration-200",
+        "corner-busy pointer-events-none fixed z-[9999] flex h-10 w-10 items-center justify-center rounded-[2px] border border-line bg-card shadow-lg transition-opacity duration-200",
         "right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-5 md:right-5",
         visible ? "opacity-100" : "opacity-0",
         className,
@@ -68,8 +68,8 @@ export function CornerBusyMark({
       <span
         className="corner-busy-spin h-[18px] w-[18px] rounded-full border-2"
         style={{
-          borderColor: "rgb(99 85 216 / 0.2)",
-          borderTopColor: "#6355d8",
+          borderColor: "rgb(255 79 0 / 0.2)",
+          borderTopColor: "#ff4f00",
         }}
       />
       <span className="sr-only">{copy.globalBusy[lang]}</span>

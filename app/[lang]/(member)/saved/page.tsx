@@ -37,8 +37,16 @@ export default async function SavedPage({ params }: { params: Promise<{ lang: st
     <CollectionShell
       title={socialCopy.feeds.savedTitle[lang]}
       description={socialCopy.feeds.savedDescription[lang]}
+      count={items.length}
+      lang={lang}
     >
-      <FeedGrid lang={lang} items={items} />
+      <FeedGrid
+        lang={lang}
+        items={items}
+        illustration="peeking"
+        emptyTitle={socialCopy.feeds.savedEmptyTitle[lang]}
+        emptyDescription={socialCopy.feeds.savedEmptyDescription[lang]}
+      />
     </CollectionShell>
   )
 }

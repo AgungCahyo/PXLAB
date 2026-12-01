@@ -199,9 +199,9 @@ export function StudioSkeleton() {
 export function EngagementSkeleton() {
   return (
     <div className="mt-5 flex flex-wrap gap-2" aria-hidden="true">
-      <div className="h-10 w-24 animate-pulse rounded-xl bg-slate-100" />
-      <div className="h-10 w-24 animate-pulse rounded-xl bg-slate-100" />
-      <div className="h-10 w-24 animate-pulse rounded-xl bg-slate-100" />
+      <div className="h-10 w-24 animate-pulse rounded-[2px] bg-soft" />
+      <div className="h-10 w-24 animate-pulse rounded-[2px] bg-soft" />
+      <div className="h-10 w-24 animate-pulse rounded-[2px] bg-soft" />
     </div>
   )
 }
@@ -209,17 +209,17 @@ export function EngagementSkeleton() {
 export function ConversationSkeleton() {
   return (
     <div
-      className="mt-8 border-t border-slate-200/80 pt-6"
+      className="mt-8 border-t border-line pt-6"
       role="status"
       aria-busy="true"
       aria-label="Loading"
     >
-      <div className="h-6 w-40 animate-pulse rounded bg-slate-100" />
+      <div className="h-6 w-40 animate-pulse rounded-[2px] bg-soft" />
       <div className="mt-6 space-y-5">
         {Array.from({ length: 3 }, (_, index) => (
-          <div key={index} className="border-b border-slate-100 py-4">
-            <div className="h-4 w-32 animate-pulse rounded bg-slate-100" />
-            <div className="mt-3 h-16 w-full animate-pulse rounded-xl bg-slate-100" />
+          <div key={index} className="border-b border-line py-4">
+            <div className="h-4 w-32 animate-pulse rounded-[2px] bg-soft" />
+            <div className="mt-3 h-16 w-full animate-pulse rounded-[2px] bg-soft" />
           </div>
         ))}
       </div>

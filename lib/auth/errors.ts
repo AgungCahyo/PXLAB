@@ -26,6 +26,7 @@ export type AuthErrorCode =
   | "limit_reached"
   | "not_found"
   | "title_required"
+  | "studio_remix_unavailable"
 
 export type AuthField = "email" | "password" | "username" | "displayName"
 

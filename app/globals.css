@@ -624,9 +624,9 @@ body:has([data-chrome="playground"]) .corner-busy-shell {
 }
 
 .pixel-swatch[aria-checked="true"] {
-  outline: 3px solid var(--brick);
+  outline: 2px solid var(--brick);
   outline-offset: 2px;
-  box-shadow: 3px 3px 0 0 var(--fg);
+  box-shadow: none;
 }
 
 /* Short decorative label — never body copy */
@@ -1095,8 +1095,8 @@ article[data-creator-card] {
   transition: border-color 0.15s ease;
 }
 article[data-creator-card]:hover {
-  border-color: rgba(203, 213, 225, 0.9);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+  border-color: color-mix(in srgb, var(--fg) 35%, var(--line));
+  box-shadow: none;
 }
 
 /* Text tool: the textarea draws no glyphs (the canvas does); only caret and selection show. */

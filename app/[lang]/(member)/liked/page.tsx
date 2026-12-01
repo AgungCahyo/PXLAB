@@ -37,8 +37,16 @@ export default async function LikedPage({ params }: { params: Promise<{ lang: st
     <CollectionShell
       title={socialCopy.feeds.likedTitle[lang]}
       description={socialCopy.feeds.likedDescription[lang]}
+      count={items.length}
+      lang={lang}
     >
-      <FeedGrid lang={lang} items={items} />
+      <FeedGrid
+        lang={lang}
+        items={items}
+        illustration="celebrating"
+        emptyTitle={socialCopy.feeds.likedEmptyTitle[lang]}
+        emptyDescription={socialCopy.feeds.likedEmptyDescription[lang]}
+      />
     </CollectionShell>
   )
 }

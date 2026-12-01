@@ -867,6 +867,14 @@ export const copy = {
   createPreview: { id: "Pratinjau", en: "Preview" } satisfies Bi,
   createEdit: { id: "Sunting", en: "Edit" } satisfies Bi,
   createEditThis: { id: "Sunting", en: "Edit" } satisfies Bi,
+  studioEditThis: { id: "Sunting di Studio", en: "Edit in Studio" } satisfies Bi,
+  studioCreatedBadge: { id: "Dibuat di PXLB Studio", en: "Created in PXLB Studio" } satisfies Bi,
+  studioBadgeShort: { id: "Studio", en: "Studio" } satisfies Bi,
+  studioRemixNote: {
+    id: "Karya ini dibuat di PXLB Studio (proyek lokal) — remix kanvas Komunitas belum tersedia.",
+    en: "Created in PXLB Studio (local project) — Community canvas remix is unavailable.",
+  } satisfies Bi,
+  worksOpenStudio: { id: "Buka Studio", en: "Open Studio" } satisfies Bi,
   createDelete: { id: "Hapus", en: "Delete" } satisfies Bi,
   createDeleting: { id: "Menghapus…", en: "Deleting…" } satisfies Bi,
   createDeleteConfirm: {
@@ -1452,15 +1460,27 @@ export const copy = {
     en: "Drafts private · published public.",
   } satisfies Bi,
   worksNew: { id: "Karya baru", en: "New work" } satisfies Bi,
+  worksAll: { id: "Semua", en: "All" } satisfies Bi,
   worksDrafts: { id: "Draf", en: "Drafts" } satisfies Bi,
   worksPublished: { id: "Terbit", en: "Published" } satisfies Bi,
+  worksFilterAria: { id: "Filter karya", en: "Filter works" } satisfies Bi,
+  worksArchiveLink: { id: "Lihat arsip", en: "View archive" } satisfies Bi,
+  worksTotalCount: { id: "{count} karya", en: "{count} works" } satisfies Bi,
   worksEmptyDrafts: {
     id: "Belum ada draf.",
     en: "No drafts yet.",
   } satisfies Bi,
+  worksEmptyDraftsHint: {
+    id: "Draf tersimpan otomatis saat kamu menggambar di kanvas.",
+    en: "Drafts are saved automatically while drawing on the canvas.",
+  } satisfies Bi,
   worksEmptyPublished: {
-    id: "Belum ada terbit.",
-    en: "None published yet.",
+    id: "Belum ada karya terbit.",
+    en: "No published works yet.",
+  } satisfies Bi,
+  worksEmptyPublishedHint: {
+    id: "Terbitkan karya drafmu agar tampil di galeri publik.",
+    en: "Publish your drafts to showcase them in the public gallery.",
   } satisfies Bi,
   worksContinue: { id: "Lanjutkan", en: "Continue" } satisfies Bi,
   worksView: { id: "Lihat", en: "View" } satisfies Bi,
@@ -1511,6 +1531,7 @@ export const copy = {
   } satisfies Bi,
   welcomeCreate: { id: "Buat karya", en: "Create a work" } satisfies Bi,
   welcomeExplore: { id: "Jelajahi karya", en: "Explore works" } satisfies Bi,
+  welcomeContinueStudio: { id: "Lanjut ke Studio", en: "Continue to Studio" } satisfies Bi,
   welcomeAvatarTitle: { id: "Pilih avatar", en: "Choose your avatar" } satisfies Bi,
   welcomeAvatarHint: {
     id: "Karakter pixel — bisa diganti nanti di pengaturan foto.",
@@ -1559,6 +1580,11 @@ export const copy = {
     id: "Bahasa antarmuka.",
     en: "Interface language.",
   } satisfies Bi,
+  settingsSectionProfile: { id: "Profil", en: "Profile" } satisfies Bi,
+  settingsSectionAppearance: { id: "Tampilan", en: "Appearance" } satisfies Bi,
+  settingsSectionApp: { id: "Aplikasi", en: "Application" } satisfies Bi,
+  settingsSectionAccount: { id: "Akun", en: "Account" } satisfies Bi,
+  settingsLanguageNames: { id: "Bahasa Indonesia / English", en: "Indonesian / English" } satisfies Bi,
   settingsSession: { id: "Sesi", en: "Session" } satisfies Bi,
   settingsSignOutHint: {
     id: "Keluar dari perangkat ini.",
@@ -1836,6 +1862,10 @@ export const copy = {
     not_configured: {
       id: "Auth belum siap.",
       en: "Auth not configured.",
+    } satisfies Bi,
+    studio_remix_unavailable: {
+      id: "Karya ini dibuat di PXLB Studio dan tidak memiliki kanvas sumber untuk di-remix di Komunitas.",
+      en: "This artwork was created in PXLB Studio and does not have a Community canvas source to remix.",
     } satisfies Bi,
   },
 };

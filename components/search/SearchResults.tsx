@@ -59,7 +59,7 @@ function ResultSection({
 
 function SearchEmptyNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-xl border border-dashed border-slate-200/80 bg-slate-50/50 px-4 py-3 text-[13px] text-muted">
+    <p className="rounded-[2px] border border-line bg-soft px-4 py-3 text-[13px] text-muted">
       {children}
     </p>
   )
@@ -121,10 +121,10 @@ export function SearchOverview({
       <h2 id="search-results-heading" className="sr-only">
         {copy.searchResultsTitle[lang]}
       </h2>
-      <div className="flex min-w-0 items-center justify-end border-b border-slate-200/80 pb-2">
+      <div className="flex min-w-0 items-center justify-end border-b border-line pb-2">
         <Link
           href={clearHref}
-          className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-medium text-muted transition-colors hover:bg-slate-100 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
+          className="inline-flex min-h-9 items-center rounded-[2px] px-3 text-[13px] font-medium text-muted transition-colors hover:bg-soft hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
         >
           {copy.searchClear[lang]}
         </Link>
@@ -137,7 +137,7 @@ export function SearchOverview({
     const empty =
       scope === "creators" ? (
         <SocialEmptyState
-          className="px-4 py-8 sm:py-10 rounded-3xl border border-dashed border-slate-200/80 bg-slate-50/40"
+          className="rounded-none border border-line bg-card px-4 py-8 sm:py-10"
           illustration="peeking"
           title={copy.searchCreatorEmpty[lang]}
           description=""
@@ -149,7 +149,7 @@ export function SearchOverview({
         />
       ) : scope === "creations" ? (
         <SocialEmptyState
-          className="px-4 py-8 sm:py-10 rounded-3xl border border-dashed border-slate-200/80 bg-slate-50/40"
+          className="rounded-none border border-line bg-card px-4 py-8 sm:py-10"
           illustration="confused"
           title={copy.searchCreationEmpty[lang]}
           description=""
@@ -161,7 +161,7 @@ export function SearchOverview({
         />
       ) : (
         <SocialEmptyState
-          className="px-4 py-8 sm:py-10 rounded-3xl border border-dashed border-slate-200/80 bg-slate-50/40"
+          className="rounded-none border border-line bg-card px-4 py-8 sm:py-10"
           illustration="curious"
           title={copy.searchAllEmpty[lang]}
           description=""

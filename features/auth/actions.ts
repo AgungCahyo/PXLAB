@@ -385,6 +385,7 @@ export async function updatePasswordAction(
   const { error } = await supabase.auth.updateUser({ password: password.data })
   if (error) return { error: mapRecoveryError(error) }
 
+  await bumpStudioEpoch(supabase)
   await supabase.auth.signOut({ scope: "global" })
   cookieStore.delete(RECOVERY_COOKIE)
   cookieStore.delete(REMEMBER_COOKIE)

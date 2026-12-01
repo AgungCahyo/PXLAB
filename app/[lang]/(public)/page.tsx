@@ -85,13 +85,26 @@ export default async function LandingPage({
               {socialCopy.nav.signIn[lang]}
             </Link>
           </p>
-          <p className="mt-6 text-[13px] leading-relaxed text-muted">
-            <Link href={href(lang, "/space")} className="underline decoration-earth/60 underline-offset-4 hover:text-fg">
-              {copy.landingSpace[lang]}
-            </Link>
-            <span className="mx-1.5" aria-hidden="true">·</span>
-            {copy.landingSpaceNote[lang]}
-          </p>
+          <div className="mt-6 space-y-2 border-t border-line pt-4 text-[13px] leading-relaxed text-muted">
+            <p>
+              <a
+                href={`/api/studio/handoff?lang=${lang}`}
+                data-testid="landing-studio-link"
+                className="font-medium text-fg underline decoration-[#ff4f00]/70 underline-offset-4 hover:text-[#ff4f00]"
+              >
+                {t.studioCta[lang]}
+              </a>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              {t.studioNote[lang]}
+            </p>
+            <p>
+              <Link href={href(lang, "/space")} className="underline decoration-earth/60 underline-offset-4 hover:text-fg">
+                {copy.landingSpace[lang]}
+              </Link>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              {copy.landingSpaceNote[lang]}
+            </p>
+          </div>
         </section>
 
         <section aria-labelledby="landing-works-heading" className="min-w-0">

@@ -700,6 +700,7 @@ export function CreationEngagement({
   coverUrl = null,
   allowArtworkDownload = false,
   isPixel = true,
+  studioOrigin = false,
   appreciated,
   appreciateCount,
   commentCount = 0,
@@ -716,6 +717,7 @@ export function CreationEngagement({
   coverUrl?: string | null
   allowArtworkDownload?: boolean
   isPixel?: boolean
+  studioOrigin?: boolean
   appreciated: boolean
   appreciateCount: number
   commentCount?: number
@@ -769,17 +771,41 @@ export function CreationEngagement({
         isPixel={isPixel}
       />
       {editHref ? (
-        <Link
-          href={editHref}
-          aria-label={editLabel}
-          title={editLabel}
-          className={workActionClass}
-        >
-          <PixelIcon name="pencil" />
-        </Link>
+        editHref.startsWith("/api/") ? (
+          <a
+            href={editHref}
+            aria-label={editLabel}
+            title={editLabel}
+            data-testid="detail-edit-studio"
+            className={workActionClass}
+          >
+            <PixelIcon name="pencil" />
+          </a>
+        ) : (
+          <Link
+            href={editHref}
+            aria-label={editLabel}
+            title={editLabel}
+            className={workActionClass}
+          >
+            <PixelIcon name="pencil" />
+          </Link>
+        )
       ) : null}
       {allowFork ? (
-        <ForkForm lang={lang} creationId={creationId} member={Boolean(member)} remixCount={remixCount} />
+        studioOrigin ? (
+          <button
+            type="button"
+            disabled
+            title={copy.studioRemixNote[lang]}
+            aria-label={copy.studioRemixNote[lang]}
+            className={cn(workActionClass, "cursor-not-allowed opacity-55")}
+          >
+            {copy.fork[lang]}
+          </button>
+        ) : (
+          <ForkForm lang={lang} creationId={creationId} member={Boolean(member)} remixCount={remixCount} />
+        )
       ) : remixCount > 0 ? (
         <span className="inline-flex min-h-11 items-center px-2 text-[13px] font-medium text-muted">
           {copy.remixCount[lang].replace("{count}", String(remixCount))}

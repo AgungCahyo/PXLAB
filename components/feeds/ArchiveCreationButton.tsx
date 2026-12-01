@@ -120,7 +120,7 @@ export function ArchiveCreationButton({
         <span>{label}</span>
       </button>
       {errorCode ? (
-        <span role="status" className="mt-1 text-[12px] text-rose-600">
+        <span role="status" className="mt-1 text-[12px] text-brick">
           {errorCode === "migration_required" ? t.migrationError[lang] : t.actionError[lang]}
         </span>
       ) : null}

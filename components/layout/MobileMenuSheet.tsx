@@ -7,6 +7,7 @@ import {
   Archive,
   Bell,
   Bookmark,
+  Brush,
   Close,
   Folder,
   Heart,
@@ -165,10 +166,12 @@ export function MobileMenuSheet({ lang, member, open, onClose }: Props) {
           {/* COMMUNITIES Group */}
           <div className="mt-2">
             <a
-              href={member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, "/api/studio/handoff")}
+              href={member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, `/api/studio/handoff?lang=${lang}`)}
+              onClick={onClose}
               className="mb-2 flex min-h-11 items-center gap-3 rounded-[2px] px-3 text-[14px] font-medium text-fg hover:bg-soft"
               data-testid="nav-studio-mobile"
             >
+              <Brush width={20} height={20} className="shrink-0 text-muted" aria-hidden="true" />
               {copy.nav.studio[lang]}
             </a>
             <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">

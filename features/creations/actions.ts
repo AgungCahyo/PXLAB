@@ -45,6 +45,7 @@ import {
   getPublishedCreation,
   type CreationRow,
 } from "@/features/creations/queries"
+import { studioProjectIdFromContent } from "@/lib/studio/publish"
 
 export type CreationActionState =
   | { error: AuthErrorCode }
@@ -639,8 +640,12 @@ async function forkPixelCreation(args: {
     user_id: string
     title: string
     category: CreationRow["category"]
+    content: CreationRow["content"]
   }
 }): Promise<{ ok: true; id: string } | { ok: false; error: AuthErrorCode }> {
+  if (studioProjectIdFromContent(args.source.content)) {
+    return { ok: false, error: "studio_remix_unavailable" }
+  }
   const sourceBytes = await downloadPixelObject(
     pixelObjectPath(args.source.user_id, args.source.id, "source.json"),
   )

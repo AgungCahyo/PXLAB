@@ -7,6 +7,7 @@ import {
   Archive,
   Bell,
   Bookmark,
+  Brush,
   Folder,
   Heart,
   Home,
@@ -18,6 +19,7 @@ import {
   User,
   Users,
 } from "pixelarticons/react"
+import { LogOut } from "lucide-react"
 import type { NavMember } from "@/components/layout/SiteNav"
 import { NewArtworkTrigger } from "@/components/creations/NewArtworkDialog"
 // MobileMenuSheet is managed by SiteHeader on mobile
@@ -56,6 +58,7 @@ type Item = {
   prominent?: boolean
   secondary?: boolean
   memberOnly?: boolean
+  external?: boolean
   hint?: string
 }
 
@@ -113,6 +116,16 @@ function useItems(lang: Lang, member: NavMember): Item[] {
       active: isActive("/dashboard"),
       memberOnly: true,
       hint: t.dashboardHint[lang],
+      group: "main",
+    },
+    {
+      key: "studio",
+      href: member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, `/api/studio/handoff?lang=${lang}`),
+      label: t.studio[lang],
+      Icon: Brush,
+      active: false,
+      external: true,
+      hint: t.studioHint[lang],
       group: "main",
     },
     {
@@ -196,7 +209,7 @@ function NotificationBadge() {
   return (
     <span
       aria-hidden="true"
-      className="absolute right-2.5 top-2.5 h-2 w-2 shrink-0 rounded-full bg-[#f43f5e]"
+      className="absolute right-2.5 top-2.5 h-2 w-2 shrink-0 rounded-[1px] bg-[#ff4f00]"
     />
   )
 }
@@ -207,7 +220,7 @@ function RailGroup({ heading, children }: { heading?: string; children: ReactNod
       {heading ? (
         <p
           className={cn(
-            "px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400",
+            "px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted",
             RAIL_LABEL,
           )}
         >
@@ -357,7 +370,7 @@ export function SocialSidebar({ lang, member }: { lang: Lang; member: NavMember 
             className={cn(className, "w-full cursor-not-allowed opacity-60")}
           >
             {body}
-            <span className={cn(RAIL_LABEL, "ml-auto text-[10px] font-semibold text-slate-400")}>
+            <span className={cn(RAIL_LABEL, "ml-auto text-[10px] font-semibold text-muted")}>
               {item.hint ?? t.challengeSoon[lang]}
             </span>
           </span>
@@ -373,6 +386,17 @@ export function SocialSidebar({ lang, member }: { lang: Lang; member: NavMember 
           >
             {body}
           </NewArtworkTrigger>
+        ) : item.external ? (
+          <a
+            href={item.href}
+            onClick={handleItemClick}
+            title={item.hint ?? item.label}
+            aria-label={item.hint ?? item.label}
+            data-testid={`nav-${item.key}-sidebar`}
+            className={className}
+          >
+            {body}
+          </a>
         ) : (
           <Link
             href={item.href}
@@ -409,7 +433,7 @@ export function SocialSidebar({ lang, member }: { lang: Lang; member: NavMember 
           href={href(lang, HOME_FEED_READY ? "/home" : "/explore")}
           onClick={handleItemClick}
           title={SITE_NAME}
-          className="flex min-h-11 items-center gap-3 rounded-xl px-2.5 transition-colors hover:bg-slate-100"
+          className="flex min-h-11 items-center gap-3 rounded-[2px] px-2.5 transition-colors hover:bg-soft"
         >
           <PxlbMark className="h-6 w-6 shrink-0" />
           <span
@@ -437,7 +461,7 @@ export function SocialSidebar({ lang, member }: { lang: Lang; member: NavMember 
       </div>
 
       {/* 3. Sticky Footer: Account Actions & Create Button */}
-      <div className="shrink-0 mt-auto pt-3 border-t border-slate-100 flex flex-col gap-2">
+      <div className="shrink-0 mt-auto pt-3 border-t border-line flex flex-col gap-2">
         {/* Account Actions Popover Trigger (Clean separation from Profile navigation) */}
         {member ? (
           <div className="relative" ref={accountMenuRef}>
@@ -450,11 +474,11 @@ export function SocialSidebar({ lang, member }: { lang: Lang; member: NavMember 
               aria-label={t.settings[lang]}
               title={t.settings[lang]}
               className={cn(
-                "relative flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-fg",
-                accountMenuOpen && "bg-slate-100 text-fg",
+                "relative flex min-h-10 w-full items-center gap-3 rounded-[2px] px-3 text-[13px] font-medium text-muted transition-colors hover:bg-soft hover:text-fg",
+                accountMenuOpen && "bg-soft text-fg",
               )}
             >
-              <SettingsCog width={20} height={20} className="shrink-0 text-slate-500" />
+              <SettingsCog width={20} height={20} className="shrink-0 text-muted" />
               <span className={RAIL_LABEL}>{t.settings[lang]}</span>
             </button>
 
@@ -527,21 +551,7 @@ export function SocialSidebar({ lang, member }: { lang: Lang; member: NavMember 
                     role="menuitem"
                     className="flex min-h-10 w-full items-center gap-2.5 rounded-[2px] px-3 text-[13px] font-medium text-brick transition-colors hover:bg-brick/10"
                   >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="shrink-0 text-rose-500"
-                    >
-                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                      <polyline points="16 17 21 12 16 7" />
-                      <line x1="21" y1="12" x2="9" y2="12" />
-                    </svg>
+                    <LogOut className="h-[18px] w-[18px] shrink-0 text-brick" aria-hidden="true" />
                     <span>{copy.nav.signOut[lang]}</span>
                   </button>
                 </form>

@@ -98,12 +98,8 @@ export function PixelCatEmptyState({
         className,
       )}
     >
-      {/* Mascot with soft decorative halo */}
+      {/* Mascot */}
       <div className="relative mb-3 flex items-center justify-center">
-        <div
-          className="pointer-events-none absolute h-24 w-24 rounded-full bg-purple-100/60 blur-xl"
-          aria-hidden="true"
-        />
         <div className="relative z-10" aria-hidden="true">
           <PixelCat variant={variant} size={size} animated="float" />
         </div>
@@ -174,16 +170,10 @@ export function PixelCatSectionHeader({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-3xl border border-slate-200/80 bg-card p-5 shadow-sm sm:p-6",
+        "relative overflow-hidden rounded-none border border-line bg-card p-5 sm:p-6",
         className,
       )}
     >
-      {/* Decorative ambient gradient */}
-      <div
-        className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-gradient-to-br from-purple-100/40 via-sky/10 to-transparent blur-2xl"
-        aria-hidden="true"
-      />
-
       {/* Mascot Placement */}
       {peeking ? (
         <div className="pointer-events-none absolute bottom-0 right-8 z-0 hidden sm:block">
@@ -195,7 +185,7 @@ export function PixelCatSectionHeader({
 
       <div className="relative z-[1] min-w-0 max-w-2xl pr-16 sm:pr-24">
         {badge && (
-          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#6355d8]">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#ff4f00]">
             {badge}
           </p>
         )}
@@ -232,16 +222,10 @@ export function PixelCatBanner({
   return (
     <section
       className={cn(
-        "relative overflow-hidden rounded-3xl border border-slate-200/80 bg-card p-6 shadow-sm transition-all sm:p-8",
+        "relative overflow-hidden rounded-none border border-line bg-card p-6 sm:p-8",
         className,
       )}
     >
-      {/* Subtle ambient light */}
-      <div
-        className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-gradient-to-br from-purple-100/40 via-sky/10 to-transparent blur-2xl"
-        aria-hidden="true"
-      />
-
       <div className="relative z-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
           {breadcrumb && (
@@ -249,11 +233,9 @@ export function PixelCatBanner({
           )}
 
           <div className="flex items-center gap-2.5">
-            {sparkle && (
-              <span className="text-xl sm:text-2xl" role="img" aria-hidden="true">
-                ✨
-              </span>
-            )}
+            {sparkle ? (
+              <span className="inline-block h-2 w-2 shrink-0 bg-[#ff4f00]" aria-hidden="true" />
+            ) : null}
             <h1 className="text-[17px] font-semibold leading-snug text-fg sm:text-[26px]">
               {title}
             </h1>

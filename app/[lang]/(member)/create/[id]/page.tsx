@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { connection } from "next/server"
 import { PlaygroundForm } from "../../../../../components/creations/PlaygroundForm"
 import { StudioForm } from "@/components/creations/StudioForm"
@@ -9,6 +9,7 @@ import { displayTitle } from "@/lib/creations"
 import { copy } from "../../../../../lib/copy"
 import { isLang } from "@/lib/i18n"
 import { pageMeta } from "@/lib/meta"
+import { studioProjectIdFromContent } from "@/lib/studio/publish"
 import { creationIdSchema } from "@/lib/validations/creation"
 
 export const instant = false
@@ -39,6 +40,11 @@ export default async function EditCreationPage({
   await connection()
   const creation = await getOwnedCreation(id)
   if (!creation) notFound()
+
+  const studioProjectId = creation.type === "pixel" ? studioProjectIdFromContent(creation.content) : null
+  if (studioProjectId) {
+    redirect(`/api/studio/handoff?lang=${raw}&project=${encodeURIComponent(studioProjectId)}`)
+  }
 
   const pixel =
     creation.type === "pixel" ? await loadOwnedPixelSource(creation) : { source: null, broken: false }

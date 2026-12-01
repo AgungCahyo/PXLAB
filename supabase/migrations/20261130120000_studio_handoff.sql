@@ -15,6 +15,7 @@ create index if not exists idx_studio_handoff_tokens_expires on public.studio_ha
 alter table public.studio_handoff_tokens enable row level security;
 
 -- Only service role can access and manipulate handoff tokens directly
+drop policy if exists "Service role only for studio handoff tokens" on public.studio_handoff_tokens;
 create policy "Service role only for studio handoff tokens"
   on public.studio_handoff_tokens
   for all
@@ -27,10 +28,12 @@ insert into storage.buckets (id, name, public)
 values ('community-covers', 'community-covers', true)
 on conflict (id) do nothing;
 
+drop policy if exists "Public read for community covers" on storage.objects;
 create policy "Public read for community covers"
   on storage.objects for select
   using (bucket_id = 'community-covers');
 
+drop policy if exists "Authenticated users can upload covers" on storage.objects;
 create policy "Authenticated users can upload covers"
   on storage.objects for insert
   to authenticated
@@ -41,7 +44,7 @@ create policy "Authenticated users can upload covers"
 -- It does not use the service-role key.
 -- Apply this migration before treating the handoff as durable across instances.
 
-create table public.studio_handoffs (
+create table if not exists public.studio_handoffs (
   nonce uuid primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
   sealed text not null,
@@ -54,6 +57,7 @@ create table public.studio_handoffs (
 
 alter table public.studio_handoffs enable row level security;
 
+drop policy if exists studio_handoffs_insert_own on public.studio_handoffs;
 create policy studio_handoffs_insert_own
   on public.studio_handoffs
   for insert
@@ -95,7 +99,7 @@ $$;
 revoke all on function public.consume_studio_handoff(uuid) from public;
 grant execute on function public.consume_studio_handoff(uuid) to anon, authenticated;
 
-create table public.studio_session_epoch (
+create table if not exists public.studio_session_epoch (
   user_id uuid primary key references public.profiles (id) on delete cascade,
   epoch bigint not null default 0,
   constraint studio_session_epoch_nonnegative check (epoch >= 0)
@@ -103,18 +107,21 @@ create table public.studio_session_epoch (
 
 alter table public.studio_session_epoch enable row level security;
 
+drop policy if exists studio_session_epoch_select_own on public.studio_session_epoch;
 create policy studio_session_epoch_select_own
   on public.studio_session_epoch
   for select
   to authenticated
   using (user_id = auth.uid());
 
+drop policy if exists studio_session_epoch_insert_own on public.studio_session_epoch;
 create policy studio_session_epoch_insert_own
   on public.studio_session_epoch
   for insert
   to authenticated
   with check (user_id = auth.uid());
 
+drop policy if exists studio_session_epoch_update_own on public.studio_session_epoch;
 create policy studio_session_epoch_update_own
   on public.studio_session_epoch
   for update
@@ -148,7 +155,7 @@ revoke all on function public.bump_studio_epoch() from public;
 grant execute on function public.bump_studio_epoch() to authenticated;
 
 -- One Studio project publishes to one creation per owner.
-create unique index creations_studio_source_path_uidx
+create unique index if not exists creations_studio_source_path_uidx
   on public.creations (user_id, (content->>'source_path'))
   where type = 'pixel'
     and content->>'source_path' like 'studio-next/%';

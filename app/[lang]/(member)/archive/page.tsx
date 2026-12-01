@@ -39,6 +39,8 @@ export default async function ArchivePage({ params }: { params: Promise<{ lang: 
     <CollectionShell
       title={socialCopy.feeds.archiveTitle[lang]}
       description={socialCopy.feeds.archiveDescription[lang]}
+      count={items.length}
+      lang={lang}
     >
       {items.length ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -63,7 +65,13 @@ export default async function ArchivePage({ params }: { params: Promise<{ lang: 
           ))}
         </ul>
       ) : (
-        <FeedGrid lang={lang} items={[]} />
+        <FeedGrid
+          lang={lang}
+          items={[]}
+          illustration="sleeping"
+          emptyTitle={socialCopy.feeds.archiveEmptyTitle[lang]}
+          emptyDescription={socialCopy.feeds.archiveEmptyDescription[lang]}
+        />
       )}
     </CollectionShell>
   )

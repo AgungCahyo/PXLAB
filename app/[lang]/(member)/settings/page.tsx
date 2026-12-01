@@ -50,7 +50,7 @@ export default async function SettingsPage({
     <div className="mx-auto w-full min-w-0 max-w-4xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       {/* Page heading */}
       <div className="mb-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6355d8]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ff4f00]">
           PXLB
         </p>
         <h1 className="mt-1.5 text-[22px] font-semibold tracking-tight text-fg sm:text-[26px]">

@@ -14,12 +14,15 @@ import { SimilarWorksLazy } from "@/components/creations/SimilarWorksLazy"
 import { CreationCommunity, CreationEngagement } from "@/components/community/CreationCommunity"
 import { ArchiveCreationButton } from "@/components/feeds/ArchiveCreationButton"
 import { SaveCreationButton } from "@/components/feeds/SaveCreationButton"
+import { Alert } from "@/components/ui/Alert"
 import { BackButton } from "@/components/ui/BackButton"
+import { PixelIcon } from "@/components/ui/PixelIcon"
 import { isFollowing } from "@/features/community/follows"
 import { isCreationArchived, isCreationSaved } from "@/features/feeds/queries"
 import { countCommentsOnCreation, getReactionSummary, listConversation } from "@/features/community/queries"
 import {
   countPublishedRemixes,
+  getOwnerArchivedCreation,
   getPublishedCreation,
   listPublishedCreationsByUser,
   listPublishedRemixes,
@@ -33,6 +36,7 @@ import { href, isLang, type Lang } from "@/lib/i18n"
 import { pageMeta } from "@/lib/meta"
 import { creationSocialPreviewPath } from "@/lib/share"
 import { pixelCoverUrl } from "@/lib/site"
+import { studioProjectIdFromContent } from "@/lib/studio/publish"
 import { creationIdSchema, pixelContentSchema } from "@/lib/validations/creation"
 
 export const instant = false
@@ -88,7 +92,7 @@ export default async function CreationDetailPage({
   if (!isLang(raw) || !creationIdSchema.safeParse(id).success) notFound()
   const lang = raw
   await connection()
-  const creation = await getPublishedCreation(id)
+  const creation = (await getPublishedCreation(id)) ?? (await getOwnerArchivedCreation(id))
   if (!creation) notFound()
   const profile = await getCurrentProfile()
   const member = profile
@@ -115,6 +119,10 @@ export default async function CreationDetailPage({
     creation.type === "pixel" ? creation.cover_url || pixelCoverUrl(creation.id) : creation.cover_url
   const isPixel = creation.type === "pixel"
   const pixelContent = isPixel ? pixelContentSchema.safeParse(creation.content) : null
+  const studioProjectId = isPixel ? studioProjectIdFromContent(creation.content) : null
+  const ownerEditHref = studioProjectId
+    ? `/api/studio/handoff?lang=${lang}&project=${encodeURIComponent(studioProjectId)}`
+    : href(lang, `/create/${creation.id}`)
   const pixelWidth = pixelContent?.success ? pixelContent.data.width : 64
   const pixelHeight = pixelContent?.success ? pixelContent.data.height : 64
   const sizeLabel = creation.category
@@ -128,6 +136,12 @@ export default async function CreationDetailPage({
   const identity = (
     <>
       <h1 className="break-words text-[18px] font-semibold leading-snug tracking-[-0.015em] text-fg sm:text-[22px]">{title}</h1>
+      {studioProjectId ? (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-[2px] border border-line bg-soft px-2 py-0.5 text-[11px] font-medium text-muted">
+          <PixelIcon name="brush" className="h-3.5 w-3.5 text-fg" />
+          <span>{copy.studioCreatedBadge[lang]}</span>
+        </p>
+      ) : null}
       {creation.source ? <RemixStrip lang={lang} items={[]} total={0} source={creation.source} /> : null}
 
       <div className="mt-3">
@@ -174,13 +188,14 @@ export default async function CreationDetailPage({
             (isOwner || creation.allow_png_download)
           }
           isPixel={isPixel}
+          studioOrigin={Boolean(studioProjectId)}
           appreciated={reaction.appreciated}
           appreciateCount={reaction.count}
           commentCount={commentCount}
           remixCount={remixCount}
           member={member}
           allowFork={!isOwner}
-          editHref={isOwner ? href(lang, `/create/${creation.id}`) : null}
+          editHref={isOwner ? ownerEditHref : null}
           editLabel={copy.createEditThis[lang]}
         />
         {isPixel ? (
@@ -219,10 +234,28 @@ export default async function CreationDetailPage({
   return (
     <article className="mx-auto w-full min-w-0 max-w-5xl px-3 py-4 sm:px-6 sm:py-6 lg:px-10">
       <BackButton
-        fallbackHref={href(lang, "/explore")}
+        fallbackHref={archived ? href(lang, "/archive") : href(lang, "/explore")}
         label={copy.creationBack[lang]}
         className="mb-4"
       />
+
+      {archived && isOwner ? (
+        <Alert tone="info" flat className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold text-fg">{socialCopy.feeds.archiveBannerTitle[lang]}</p>
+              <p className="mt-0.5 text-[13px] text-muted">{socialCopy.feeds.archiveBannerBody[lang]}</p>
+            </div>
+            <ArchiveCreationButton
+              lang={lang}
+              creationId={creation.id}
+              initialArchived
+              compact
+              refreshOnChange
+            />
+          </div>
+        </Alert>
+      ) : null}
 
       {isPixel ? (
         <>

@@ -19,6 +19,7 @@ import {
   type CreationType,
 } from "@/lib/site"
 import { pixelContentSchema, type CreationContent } from "@/lib/validations/creation"
+import { studioProjectIdFromContent, studioProjectIdFromSourcePath } from "@/lib/studio/publish"
 
 export type CreationRow = {
   id: string
@@ -52,6 +53,8 @@ export type CreationCard = {
   cover_url: string | null
   /** Present only when the additive archive migration has been applied. */
   archived_at?: string | null
+  /** Present for pixel works published from standalone PXLB Studio (`studio-next/{id}`). */
+  studioProjectId?: string | null
   commentCount?: number
   isNew?: boolean
   author: {
@@ -126,6 +129,11 @@ function tagsOf(row: Record<string, unknown>) {
 }
 
 export function cardFromRow(row: Record<string, unknown>): CreationCard {
+  const studioProjectId =
+    row.type === "pixel"
+      ? (studioProjectIdFromSourcePath(row.studio_source_path) ??
+        studioProjectIdFromContent(row.content))
+      : null
   return {
     id: row.id as string,
     title: row.title as string,
@@ -138,6 +146,7 @@ export function cardFromRow(row: Record<string, unknown>): CreationCard {
     status: row.status as CreationRow["status"],
     cover_url: (row.cover_url as string | null) ?? null,
     archived_at: (row.archived_at as string | null | undefined) ?? null,
+    ...(studioProjectId ? { studioProjectId } : {}),
     author: authorOf(row),
   }
 }
@@ -713,6 +722,45 @@ export const getPublishedCreation = cache(async function getPublishedCreation(
   }
 })
 
+/** Fallback detail loader when an owner opens their own archived published work from /archive. */
+export const getOwnerArchivedCreation = cache(async function getOwnerArchivedCreation(
+  id: string,
+): Promise<
+  | (CreationRow & {
+      author: CreationAuthor
+      source: { id: string; title: string; authorUsername: string } | null
+    })
+  | null
+> {
+  await connection()
+  const userId = await getSessionUserId()
+  if (!userId) return null
+  const supabase = await createServerSupabase()
+  if (!supabase) return null
+
+  const { data } = await supabase
+    .from("creations")
+    .select(`${CREATION_COLUMNS}, ${PROFILE_DETAIL_EMBED}`)
+    .eq("id", id)
+    .eq("user_id", userId)
+    .eq("status", "published")
+    .maybeSingle()
+
+  if (!data) return null
+  const row = data as unknown as CreationRow & { profiles?: ProfileEmbed | ProfileEmbed[] | null }
+
+  return {
+    ...row,
+    caption: row.caption ?? null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    color_usage: parseColorUsage(row.color_usage),
+    category: row.category ?? null,
+    allow_png_download: Boolean(row.allow_png_download),
+    author: authorDetailOf(row),
+    source: null,
+  }
+})
+
 export async function getOwnedCreation(id: string): Promise<CreationRow | null> {
   const userId = await getSessionUserId()
   if (!userId) return null
@@ -746,11 +794,11 @@ export async function listOwnCreations(): Promise<CreationCard[]> {
 
   const { data } = await supabase
     .from("creations")
-    .select(CARD_COLUMNS)
+    .select(`${CARD_COLUMNS}, content`)
     .eq("user_id", userId)
     .is("archived_at", null)
     .order("updated_at", { ascending: false })
-    .limit(100)
+    .limit(240)
 
   return (data ?? []).map((row) => ({
     ...cardFromRow(row),
@@ -780,6 +828,7 @@ export async function loadOwnedPixelSource(
   creation: CreationRow,
 ): Promise<{ source: PixelSource | null; broken: boolean }> {
   if (creation.type !== "pixel") return { source: null, broken: false }
+  if (studioProjectIdFromContent(creation.content)) return { source: null, broken: false }
   const header = pixelContentSchema.safeParse(creation.content)
   if (!header.success || !header.data.source_path) return { source: null, broken: false }
 

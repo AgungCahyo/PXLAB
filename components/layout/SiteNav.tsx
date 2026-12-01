@@ -103,7 +103,7 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
           )
         })}
         <a
-          href={member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, "/api/studio/handoff")}
+          href={member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, `/api/studio/handoff?lang=${lang}`)}
           className={itemClass(false)}
           data-testid="nav-studio"
         >
@@ -189,14 +189,14 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
                   },
                 })
               }
-              className="absolute right-0 top-full z-50 mt-1 min-w-48 rounded-2xl border border-slate-200/90 bg-card p-1.5 shadow-xl"
+              className="absolute right-0 top-full z-50 mt-1 min-w-48 rounded-[2px] border border-line bg-card p-1.5 shadow-lg"
             >
               <Link
                 href={href(lang, member.username ? `/u/${member.username}` : "/welcome")}
                 onClick={() => setAccountOpen(false)}
                 role="menuitem"
                 tabIndex={-1}
-                className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-[14px] text-slate-700 transition-colors hover:bg-slate-100 hover:text-fg"
+                className="flex min-h-10 items-center gap-2 rounded-[2px] px-3 text-[14px] text-fg transition-colors hover:bg-soft"
               >
                 <PixelIcon name="user" />
                 {copy.nav.profile[lang]}
@@ -206,7 +206,7 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
                 onClick={() => setAccountOpen(false)}
                 role="menuitem"
                 tabIndex={-1}
-                className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-[14px] text-slate-700 transition-colors hover:bg-slate-100 hover:text-fg"
+                className="flex min-h-10 items-center gap-2 rounded-[2px] px-3 text-[14px] text-fg transition-colors hover:bg-soft"
               >
                 <PixelIcon name="folder" />
                 {copy.nav.dashboard[lang]}
@@ -216,12 +216,12 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
                 onClick={() => setAccountOpen(false)}
                 role="menuitem"
                 tabIndex={-1}
-                className="relative flex min-h-10 items-center gap-2 rounded-xl px-3 text-[14px] text-slate-700 transition-colors hover:bg-slate-100 hover:text-fg"
+                className="relative flex min-h-10 items-center gap-2 rounded-[2px] px-3 text-[14px] text-fg transition-colors hover:bg-soft"
               >
                 <PixelIcon name="heart" />
                 {socialCopy.nav.activity[lang]}
                 {member.hasResponses ? (
-                  <span className="ml-auto h-2 w-2 rounded-full bg-brick" aria-hidden />
+                  <span className="ml-auto h-2 w-2 rounded-[1px] bg-[#ff4f00]" aria-hidden />
                 ) : null}
               </Link>
               <Link
@@ -229,7 +229,7 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
                 onClick={() => setAccountOpen(false)}
                 role="menuitem"
                 tabIndex={-1}
-                className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-[14px] text-slate-700 transition-colors hover:bg-slate-100 hover:text-fg"
+                className="flex min-h-10 items-center gap-2 rounded-[2px] px-3 text-[14px] text-fg transition-colors hover:bg-soft"
               >
                 <PixelIcon name="pencil" />
                 {copy.nav.settings[lang]}
@@ -240,7 +240,7 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
                   onClick={() => setAccountOpen(false)}
                   role="menuitem"
                   tabIndex={-1}
-                  className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-[14px] text-slate-700 transition-colors hover:bg-slate-100 hover:text-fg"
+                  className="flex min-h-10 items-center gap-2 rounded-[2px] px-3 text-[14px] text-fg transition-colors hover:bg-soft"
                 >
                   <PixelIcon name="flag" />
                   {copy.nav.admin[lang]}
@@ -250,9 +250,9 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
           ) : null}
         </div>
       ) : null}
-      {/* Members change language in Settings; guests keep the header switch. */}
+      {/* Members change language in Settings; desktop guests use the header switch, mobile guests use the menu drawer. */}
       {!member ? (
-        <div className="ml-2">
+        <div className="ml-2 hidden md:block">
           <LanguageSwitch lang={lang} className="h-10" />
         </div>
       ) : null}

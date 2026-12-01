@@ -2,10 +2,12 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
-import { Comment, GitBranch, MessageReply } from "pixelarticons/react"
+import { Comment, GitBranch, MessageReply, UserPlus } from "pixelarticons/react"
 
 import { CollectionShell } from "@/components/feeds/CollectionShell"
 import { PixelHeart } from "@/components/social/PixelHeart"
+import { SocialEmptyState } from "@/components/social/SocialEmptyState"
+import { socialButtonClass } from "@/components/social/socialButton"
 import { listActivityResponses, type ActivityResponseKind } from "@/features/community/activity"
 import { displayTitle } from "@/lib/creations"
 import { copy } from "../../../../lib/copy"
@@ -36,17 +38,21 @@ function kindIcon(kind: ActivityResponseKind) {
   if (kind === "appreciate") return <PixelHeart filled size={18} />
   if (kind === "reply") return <MessageReply width={18} height={18} aria-hidden="true" />
   if (kind === "remix") return <GitBranch width={18} height={18} aria-hidden="true" />
+  if (kind === "follow") return <UserPlus width={18} height={18} aria-hidden="true" />
   return <Comment width={18} height={18} aria-hidden="true" />
 }
 
 function kindLabel(kind: ActivityResponseKind, lang: Lang) {
-  if (kind === "comment") return lang === "id" ? "Menulis catatan" : "Left a note"
-  if (kind === "reply") return lang === "id" ? "Membalas catatan" : "Replied to a note"
-  if (kind === "appreciate") return lang === "id" ? "Mengapresiasi karya" : "Appreciated a work"
-  return lang === "id" ? "Me-remix karya" : "Remixed a work"
+  const n = socialCopy.notifications
+  if (kind === "comment") return n.kindComment[lang]
+  if (kind === "reply") return n.kindReply[lang]
+  if (kind === "appreciate") return n.kindAppreciate[lang]
+  if (kind === "follow") return n.kindFollow[lang]
+  return n.kindRemix[lang]
 }
 
 function templateFor(item: { kind: ActivityResponseKind }, lang: Lang) {
+  if (item.kind === "follow") return socialCopy.notifications.followedYou[lang]
   return item.kind === "comment"
     ? copy.responsesComment[lang]
     : item.kind === "reply"
@@ -86,10 +92,13 @@ export default async function ActivityPage({ params }: { params: Promise<{ lang:
         <ol className="space-y-2">
           {items.map((item) => {
             const title = displayTitle(item.creationTitle, lang)
+            const targetHref = item.creationId
+              ? href(lang, `/creation/${item.creationId}`)
+              : href(lang, `/u/${item.actorUsername}`)
             return (
               <li key={item.id}>
                 <Link
-                  href={href(lang, `/creation/${item.creationId}`)}
+                  href={targetHref}
                   className="flex min-h-16 items-center gap-3 rounded-none border border-line bg-card p-3 transition-colors hover:border-fg/30 hover:bg-soft"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-line bg-soft text-fg">
@@ -114,10 +123,10 @@ export default async function ActivityPage({ params }: { params: Promise<{ lang:
                       <span className="block truncate text-[12px] text-muted">{item.preview}</span>
                     ) : null}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2 text-[12px] text-muted">
+                  <span className="flex shrink-0 items-center gap-2 text-[12px] tabular-nums text-muted">
                     {item.unseen ? (
                       <span
-                        className="h-2.5 w-2.5 rounded-full bg-[#6355d8]"
+                        className="h-2.5 w-2.5 rounded-[1px] bg-[#ff4f00]"
                         role="img"
                         aria-label={t.newAria[lang]}
                       />
@@ -130,9 +139,17 @@ export default async function ActivityPage({ params }: { params: Promise<{ lang:
           })}
         </ol>
       ) : (
-        <div className="rounded-3xl border border-slate-200/80 bg-card p-10 text-center">
-          <p className="text-[15px] font-semibold text-fg">{t.emptyTitle[lang]}</p>
-          <p className="mx-auto mt-1 max-w-sm text-[13px] text-muted">{t.emptyBody[lang]}</p>
+        <div className="rounded-none border border-line bg-card p-8">
+          <SocialEmptyState
+            illustration="peeking"
+            title={t.emptyTitle[lang]}
+            description={t.emptyBody[lang]}
+            action={
+              <Link href={href(lang, "/explore")} className={socialButtonClass({ variant: "brand" })}>
+                {socialCopy.nav.explore[lang]}
+              </Link>
+            }
+          />
         </div>
       )}
     </CollectionShell>

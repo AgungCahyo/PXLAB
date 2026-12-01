@@ -38,9 +38,24 @@ export async function generateMetadata({
 
 type WorksTab = "all" | "draft" | "published"
 
+const WORKS_PAGE_SIZE = 24
+
 function parseTab(value: string | undefined): WorksTab {
   if (value === "draft" || value === "published") return value
   return "all"
+}
+
+function parsePage(value: string | undefined): number {
+  const n = Number.parseInt(value ?? "1", 10)
+  return Number.isFinite(n) && n >= 1 ? n : 1
+}
+
+function dashboardPageHref(base: string, tab: WorksTab, page: number) {
+  const params = new URLSearchParams()
+  if (tab !== "all") params.set("tab", tab)
+  if (page > 1) params.set("page", String(page))
+  const qs = params.toString()
+  return qs ? `${base}?${qs}` : base
 }
 
 export default async function DashboardPage({
@@ -48,7 +63,7 @@ export default async function DashboardPage({
   searchParams,
 }: {
   params: Promise<{ lang: string }>
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; page?: string }>
 }) {
   const { lang: raw } = await params
   if (!isLang(raw)) notFound()
@@ -67,9 +82,14 @@ export default async function DashboardPage({
   const visibleItems: CreationCard[] =
     tab === "draft" ? drafts : tab === "published" ? published : own
 
+  const pageCount = Math.max(1, Math.ceil(visibleItems.length / WORKS_PAGE_SIZE))
+  const currentPage = Math.min(parsePage(sp.page), pageCount)
+  const startIndex = (currentPage - 1) * WORKS_PAGE_SIZE
+  const pagedItems = visibleItems.slice(startIndex, startIndex + WORKS_PAGE_SIZE)
+
   const dashHref = href(lang, "/dashboard")
   const tabItems: { key: WorksTab; label: string; count: number }[] = [
-    { key: "all", label: lang === "id" ? "Semua" : "All", count: own.length },
+    { key: "all", label: copy.worksAll[lang], count: own.length },
     { key: "draft", label: copy.worksDrafts[lang], count: drafts.length },
     { key: "published", label: copy.worksPublished[lang], count: published.length },
   ]
@@ -118,6 +138,14 @@ export default async function DashboardPage({
                 <PixelIcon name="rotate" className="h-4 w-4 text-muted" />
                 {socialCopy.nav.activity[lang]}
               </Link>
+              <a
+                href={`/api/studio/handoff?lang=${lang}`}
+                data-testid="dashboard-studio-link"
+                className={socialButtonClass({ variant: "soft", size: "md" })}
+              >
+                <PixelIcon name="brush" className="h-4 w-4 text-muted" />
+                {copy.worksOpenStudio[lang]}
+              </a>
               <NewArtworkTrigger
                 lang={lang}
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[2px] bg-[#ff4f00] px-5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#e04400]"
@@ -138,12 +166,12 @@ export default async function DashboardPage({
       {/* Filter Tabs */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <nav
-          aria-label={lang === "id" ? "Filter karya" : "Filter works"}
+          aria-label={copy.worksFilterAria[lang]}
           className="flex flex-wrap items-center gap-2"
         >
           {tabItems.map((t) => {
             const active = tab === t.key
-            const tabHref = t.key === "all" ? dashHref : `${dashHref}?tab=${t.key}`
+            const tabHref = dashboardPageHref(dashHref, t.key, 1)
             return (
               <Link
                 key={t.key}
@@ -171,6 +199,13 @@ export default async function DashboardPage({
             )
           })}
         </nav>
+
+        <Link
+          href={href(lang, "/archive")}
+          className="text-[13px] font-medium text-muted underline-offset-4 transition-colors hover:text-fg hover:underline"
+        >
+          {copy.worksArchiveLink[lang]}
+        </Link>
       </div>
 
       {/* Grid of Creations or Empty State */}
@@ -203,21 +238,13 @@ export default async function DashboardPage({
             </div>
             <p className="mt-4 text-[15px] font-semibold text-fg">
               {tab === "draft"
-                ? lang === "id"
-                  ? "Belum ada draf"
-                  : "No drafts yet"
-                : lang === "id"
-                  ? "Belum ada karya terbit"
-                  : "No published works yet"}
+                ? copy.worksEmptyDrafts[lang]
+                : copy.worksEmptyPublished[lang]}
             </p>
             <p className="mt-1 max-w-sm text-[13px] text-muted">
               {tab === "draft"
-                ? lang === "id"
-                  ? "Draf tersimpan otomatis saat kamu menggambar di kanvas."
-                  : "Drafts are saved automatically while drawing."
-                : lang === "id"
-                  ? "Terbitkan karya drafmu agar tampil di galeri publik."
-                  : "Publish your drafts to show them in the gallery."}
+                ? copy.worksEmptyDraftsHint[lang]
+                : copy.worksEmptyPublishedHint[lang]}
             </p>
             <NewArtworkTrigger
               lang={lang}
@@ -230,7 +257,7 @@ export default async function DashboardPage({
         ) : (
           <>
             <ul className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:gap-5">
-              {visibleItems.map((item) => (
+              {pagedItems.map((item) => (
                 <WorksRow
                   key={item.id}
                   lang={lang}
@@ -245,31 +272,68 @@ export default async function DashboardPage({
               <div className="flex items-center gap-2">
                 <PixelIcon name="layers" className="h-4 w-4 text-muted" />
                 <span>
-                  {visibleItems.length}{" "}
-                  {lang === "id" ? "karya total" : "works total"}
+                  {copy.worksTotalCount[lang].replace("{count}", String(visibleItems.length))}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-line bg-card text-muted opacity-40"
-                  aria-label="Previous page"
+              {pageCount > 1 ? (
+                <nav
+                  aria-label="Pagination"
+                  className="flex items-center gap-1.5"
                 >
-                  &lt;
-                </button>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] bg-fg text-xs font-semibold text-bg">
-                  1
-                </span>
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-line bg-card text-muted opacity-40"
-                  aria-label="Next page"
-                >
-                  &gt;
-                </button>
-              </div>
+                  {currentPage > 1 ? (
+                    <Link
+                      href={dashboardPageHref(dashHref, tab, currentPage - 1)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-line bg-card text-fg transition-colors hover:border-fg/40 hover:bg-soft"
+                      aria-label={copy.welcomeBack[lang]}
+                    >
+                      &lt;
+                    </Link>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-line bg-card text-muted opacity-40"
+                    >
+                      &lt;
+                    </span>
+                  )}
+
+                  {Array.from({ length: pageCount }, (_, i) => i + 1).map((pageNum) => {
+                    const active = pageNum === currentPage
+                    return (
+                      <Link
+                        key={pageNum}
+                        href={dashboardPageHref(dashHref, tab, pageNum)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "inline-flex h-8 min-w-8 items-center justify-center rounded-[2px] px-2 text-xs font-semibold transition-colors",
+                          active
+                            ? "bg-fg text-bg"
+                            : "border border-line bg-card text-muted hover:border-fg/40 hover:text-fg",
+                        )}
+                      >
+                        {pageNum}
+                      </Link>
+                    )
+                  })}
+
+                  {currentPage < pageCount ? (
+                    <Link
+                      href={dashboardPageHref(dashHref, tab, currentPage + 1)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-line bg-card text-fg transition-colors hover:border-fg/40 hover:bg-soft"
+                      aria-label={copy.welcomeAvatarContinue[lang]}
+                    >
+                      &gt;
+                    </Link>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-line bg-card text-muted opacity-40"
+                    >
+                      &gt;
+                    </span>
+                  )}
+                </nav>
+              ) : null}
             </div>
           </>
         )}

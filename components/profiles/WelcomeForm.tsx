@@ -52,6 +52,7 @@ export function WelcomeForm({
   )
 
   const exploreHref = authDestination(lang, next)
+  const isStudioHandoff = next.startsWith("/api/studio/handoff")
   const error = state && "error" in state ? copy.errors[state.error][lang] : null
 
   if (step === "done") {
@@ -59,7 +60,15 @@ export function WelcomeForm({
       <div className="mt-8 grid gap-4">
         <p className="text-[15px] leading-relaxed text-muted">{copy.welcomeReady[lang]}</p>
         <div className="flex flex-wrap gap-3">
-          <Link href={href(lang, "/create")} className={buttonClassName({ variant: "primary" })}>
+          {isStudioHandoff ? (
+            <a href={next} className={buttonClassName({ variant: "primary" })}>
+              {copy.welcomeContinueStudio[lang]}
+            </a>
+          ) : null}
+          <Link
+            href={href(lang, "/create")}
+            className={buttonClassName({ variant: isStudioHandoff ? "outline" : "primary" })}
+          >
             {copy.welcomeCreate[lang]}
           </Link>
           <Link href={exploreHref} className={buttonClassName({ variant: "outline" })}>
@@ -78,7 +87,7 @@ export function WelcomeForm({
           <p className="mt-1 text-[13px] text-muted">{copy.welcomeAvatarHint[lang]}</p>
         </div>
 
-        <div className="mx-auto h-28 w-28 overflow-hidden border-[3px] border-earth bg-soft shadow-[4px_4px_0_0_var(--fg)]">
+        <div className="mx-auto h-28 w-28 overflow-hidden rounded-[2px] border border-line bg-soft">
           {preview ? (
             <GeneratedAvatar config={preview} title={copy.welcomeAvatarPreview[lang]} />
           ) : (
@@ -102,8 +111,10 @@ export function WelcomeForm({
                   setSelectedIndex(index)
                 }}
                 className={cn(
-                  "aspect-square overflow-hidden border-[3px] border-earth bg-soft",
-                  active ? "shadow-[3px_3px_0_0_var(--fg)]" : "hover:shadow-[2px_2px_0_0_var(--fg)]",
+                  "aspect-square overflow-hidden rounded-[2px] border bg-soft transition-colors",
+                  active
+                    ? "border-[#ff4f00] ring-2 ring-[#ff4f00]"
+                    : "border-line hover:border-fg/50",
                 )}
               >
                 <GeneratedAvatar config={config} />
@@ -157,7 +168,7 @@ export function WelcomeForm({
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="h-14 w-14 overflow-hidden border-[3px] border-earth bg-soft">
+        <div className="h-14 w-14 overflow-hidden rounded-[2px] border border-line bg-soft">
           <GeneratedAvatar config={preview ?? defaultAvatarConfig(profile.id)} />
         </div>
         <button

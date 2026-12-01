@@ -328,11 +328,6 @@ export function CreationMoreMenu({
         tone="social"
       >
         {body}
-        {/* <div className="mt-4">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
-            {copy.closeMenu[lang]}
-          </Button>
-        </div> */}
       </Dialog>
     </div>
   )

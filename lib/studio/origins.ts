@@ -1,3 +1,5 @@
+import { SITE_URL } from "@/lib/site"
+
 /** Studio Next origins that may call Community and receive a logout return. */
 const DEVELOPMENT_STUDIO_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]
 export const PRODUCTION_STUDIO_ORIGIN = "https://studio.pxlb.fun"
@@ -7,6 +9,15 @@ export function isLocalOrigin(value: string): boolean {
   if (!origin) return false
   const host = new URL(origin).hostname
   return host === "localhost" || host === "127.0.0.1" || host === "::1"
+}
+
+export function canonicalSiteOrigin(): string {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") ?? ""
+  if (process.env.NODE_ENV === "production") {
+    if (configured && !isLocalOrigin(configured)) return configured
+    return SITE_URL
+  }
+  return configured || SITE_URL
 }
 
 /** Origin only: http(s), no userinfo, no path, no query, no hash. */

@@ -1,10 +1,19 @@
 import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it } from "vitest"
-import { handoffDocument } from "@/lib/studio/bridge"
+import { handoffDocument, handoffErrorDocument } from "@/lib/studio/bridge"
 import { openStudioHandoff, resetHandoffNonces, sealStudioHandoff } from "@/lib/studio/handoff"
 import { consumeHandoff, rememberHandoff, resetHandoffTickets, resolveSealedHandoff } from "@/lib/studio/handoff-store"
-import { parseStudioOrigin, PRODUCTION_STUDIO_ORIGIN, studioOrigins } from "@/lib/studio/origins"
-import { pngSize, publishEpochAllowed, studioArtworkContent } from "@/lib/studio/publish"
+import { canonicalSiteOrigin, parseStudioOrigin, PRODUCTION_STUDIO_ORIGIN, studioOrigins } from "@/lib/studio/origins"
+import {
+  parsePublishAllowPngDownload,
+  parsePublishColorUsage,
+  pngSize,
+  publishEpochAllowed,
+  studioArtworkContent,
+  studioProjectIdFromContent,
+  studioProjectIdFromSourcePath,
+} from "@/lib/studio/publish"
+import { cardFromRow } from "@/features/creations/queries"
 
 const SECRET = "test-studio-handoff-secret-32chars-min"
 
@@ -12,6 +21,7 @@ describe("studio handoff and publish contract", () => {
   afterEach(() => {
     delete process.env.STUDIO_HANDOFF_SECRET
     delete process.env.STUDIO_ORIGINS
+    delete process.env.NEXT_PUBLIC_SITE_URL
     resetHandoffNonces()
     resetHandoffTickets()
   })
@@ -68,7 +78,7 @@ describe("studio handoff and publish contract", () => {
     expect(await openStudioHandoff(tooLong ?? "")).toBeNull()
   })
 
-  it("puts only a nonce in the bridge and consumes a memory ticket once", () => {
+  it("puts only a nonce and validated deep-link ids in the bridge and consumes a memory ticket once", () => {
     expect(parseStudioOrigin("https://user:pass@evil.example/steal")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000/editor?next=1")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000")
@@ -80,6 +90,8 @@ describe("studio handoff and publish contract", () => {
       expect([...studioOrigins()]).toEqual([PRODUCTION_STUDIO_ORIGIN])
       delete process.env.STUDIO_ORIGINS
       expect([...studioOrigins()]).toEqual([PRODUCTION_STUDIO_ORIGIN])
+      process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000"
+      expect(canonicalSiteOrigin()).toBe("https://pxlb.fun")
     } finally {
       env.NODE_ENV = previousNodeEnv
     }
@@ -88,6 +100,30 @@ describe("studio handoff and publish contract", () => {
     expect(html).toContain(`#pxlb_nonce=${nonce}`)
     expect(html).not.toMatch(/accessToken|refreshToken|pxlb_code/)
     expect(handoffDocument("http://evil.example/path", nonce)).toBeNull()
+
+    const deepLinked = handoffDocument("http://127.0.0.1:3000", nonce, {
+      projectId: "proj-abc_12345",
+      remixFrom: "44444444-4444-4444-8444-444444444444",
+    })
+    expect(deepLinked).toContain(`pxlb_nonce=${nonce}`)
+    expect(deepLinked).toContain("project=proj-abc_12345")
+    expect(deepLinked).toContain("remix_from=44444444-4444-4444-8444-444444444444")
+
+    const rejectedInvalid = handoffDocument("http://127.0.0.1:3000", nonce, {
+      projectId: "../evil<script>",
+      remixFrom: "not-a-uuid",
+    })
+    expect(rejectedInvalid).not.toContain("project=")
+    expect(rejectedInvalid).not.toContain("remix_from=")
+
+    const errHtml = handoffErrorDocument({
+      lang: "id",
+      code: "handoff_not_configured",
+      actionHref: "https://evil.example",
+    })
+    expect(errHtml).toContain("Koneksi Studio belum siap")
+    expect(errHtml).toContain('href="/"')
+    expect(errHtml).not.toContain("<script")
 
     rememberHandoff(nonce, "sealed-blob", Date.now() + 30_000)
     expect(resolveSealedHandoff(nonce, { sealed: null, durable: false })).toBe("sealed-blob")
@@ -105,14 +141,22 @@ describe("studio handoff and publish contract", () => {
     const publish = readFileSync(new URL("../../app/api/studio/publish/route.ts", import.meta.url), "utf8")
     expect(handoff).not.toMatch(/searchParams\.set\("pxlb_code"/)
     expect(handoff).toMatch(/handoffDocument/)
+    expect(handoff).toMatch(/loginHref\(lang, returnPath\)/)
+    expect(handoff).toMatch(/welcomeHref\(lang, returnPath\)/)
+    expect(handoff).toMatch(/isStudioOrigin\(rawOrigin\)/)
     expect(session).toMatch(/body\.nonce/)
     expect(session).not.toMatch(/pxlb_code/)
     expect(publish).toMatch(/eq\("user_id", user\.id\)/)
     expect(publish).not.toMatch(/source\.json/)
     expect(publish).toMatch(/discardDraft/)
+    expect(publish).toMatch(/canonicalSiteOrigin\(\)/)
+    expect(publish).toMatch(/creationTagsSchema/)
+    expect(publish).toMatch(/parsePublishColorUsage/)
+    expect(publish).toMatch(/parsePublishAllowPngDownload/)
+    expect(publish).toMatch(/\?v=\$\{Date\.now\(\)\}/)
   })
 
-  it("accepts a cover PNG and records only a source reference", () => {
+  it("accepts a cover PNG, validates metadata helpers, and extracts Studio project ids", () => {
     const bytes = new Uint8Array(32)
     bytes.set([137, 80, 78, 71, 13, 10, 26, 10])
     const view = new DataView(bytes.buffer)
@@ -121,8 +165,58 @@ describe("studio handoff and publish contract", () => {
     expect(pngSize(bytes)).toEqual({ width: 32, height: 32 })
     const content = studioArtworkContent("project-12345678", 32, 32)
     expect(content?.source_path).toBe("studio-next/project-12345678")
+    expect(studioProjectIdFromSourcePath(content?.source_path)).toBe("project-12345678")
+    expect(studioProjectIdFromContent(content)).toBe("project-12345678")
+    expect(studioProjectIdFromSourcePath("user/id/source.json")).toBeNull()
+    expect(studioProjectIdFromContent({ source_path: "studio-next/../../bad" })).toBeNull()
     expect(JSON.stringify(content)).not.toMatch(/cels|pixelBuffer|document/)
     view.setUint32(16, 4000)
     expect(pngSize(bytes)).toBeNull()
+
+    expect(parsePublishAllowPngDownload("true")).toBe(true)
+    expect(parsePublishAllowPngDownload("false")).toBe(false)
+    expect(parsePublishAllowPngDownload("maybe")).toBeNull()
+    expect(parsePublishColorUsage('[{"hex":"#ff4f00","count":12}]')).toEqual([{ hex: "#FF4F00", count: 12 }])
+    expect(parsePublishColorUsage('[{"hex":"not-a-hex","count":12}]')).toBeNull()
+
+    const studioCard = cardFromRow({
+      id: "c1",
+      title: "Demo",
+      type: "pixel",
+      status: "published",
+      updated_at: "2026-12-01T00:00:00Z",
+      content: { source_path: "studio-next/project-12345678" },
+      profiles: { username: "ada", display_name: "Ada" },
+    })
+    expect(studioCard.studioProjectId).toBe("project-12345678")
+  })
+
+  it("integrates Studio navigation, Edit-in-Studio routing, remix guard, and password reset epoch revocation", () => {
+    const socialNav = readFileSync(new URL("../../components/layout/SocialNav.tsx", import.meta.url), "utf8")
+    const dashboard = readFileSync(new URL("../../app/[lang]/(member)/dashboard/page.tsx", import.meta.url), "utf8")
+    const createEdit = readFileSync(new URL("../../app/[lang]/(member)/create/[id]/page.tsx", import.meta.url), "utf8")
+    const worksRow = readFileSync(new URL("../../components/creations/WorksRow.tsx", import.meta.url), "utf8")
+    const detail = readFileSync(new URL("../../app/[lang]/(public)/creation/[id]/page.tsx", import.meta.url), "utf8")
+    const community = readFileSync(new URL("../../components/community/CreationCommunity.tsx", import.meta.url), "utf8")
+    const authActions = readFileSync(new URL("../../features/auth/actions.ts", import.meta.url), "utf8")
+    const creationActions = readFileSync(new URL("../../features/creations/actions.ts", import.meta.url), "utf8")
+
+    expect(socialNav).toMatch(/key: "studio"/)
+    expect(socialNav).toMatch(/\/api\/studio\/handoff\?lang=\$\{lang\}/)
+    expect(dashboard).toMatch(/dashboard-studio-link/)
+    expect(createEdit).toMatch(/studioProjectIdFromContent\(creation\.content\)/)
+    expect(createEdit).toMatch(/redirect\(`\/api\/studio\/handoff\?lang=\$\{raw\}&project=/)
+    expect(worksRow).toMatch(/studioEditHref/)
+    expect(worksRow).toMatch(/studioBadgeShort/)
+    expect(detail).toMatch(/studioProjectIdFromContent\(creation\.content\)/)
+    expect(detail).toMatch(/studioCreatedBadge/)
+    expect(community).toMatch(/studioOrigin = false/)
+    expect(creationActions).toMatch(/studio_remix_unavailable/)
+    const resetFn = authActions.slice(
+      authActions.indexOf("export async function updatePasswordAction"),
+      authActions.indexOf("export async function logoutAction"),
+    )
+    expect(resetFn).toMatch(/await bumpStudioEpoch\(supabase\)/)
+    expect(resetFn.indexOf("bumpStudioEpoch")).toBeLessThan(resetFn.indexOf("signOut"))
   })
 })

@@ -39,20 +39,18 @@ export function SiteHeader({ lang, member }: { lang: Lang; member: NavMember }) 
 
           <div className="flex items-center gap-1">
             <SiteNav lang={lang} member={member} />
-            {member ? (
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen((open) => !open)}
-                aria-label={socialCopy.nav.menu[lang]}
-                aria-expanded={mobileMenuOpen}
-                className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-[2px] text-fg transition-colors hover:bg-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:hidden",
-                  mobileMenuOpen && "bg-soft text-accent",
-                )}
-              >
-                <Menu width={22} height={22} aria-hidden="true" />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              aria-label={socialCopy.nav.menu[lang]}
+              aria-expanded={mobileMenuOpen}
+              className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-[2px] text-fg transition-colors hover:bg-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:hidden",
+                mobileMenuOpen && "bg-soft text-accent",
+              )}
+            >
+              <Menu width={22} height={22} aria-hidden="true" />
+            </button>
           </div>
         </nav>
       </header>

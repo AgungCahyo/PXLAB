@@ -164,8 +164,13 @@ export function WorksRow({
 
   const cover = item.type === "pixel" ? item.cover_url : null
   const title = displayTitle(item.title, lang)
-  const openHref =
-    primary === "view" ? href(lang, `/creation/${item.id}`) : href(lang, `/create/${item.id}`)
+  const studioProjectId = item.type === "pixel" ? (item.studioProjectId ?? null) : null
+  const studioEditHref = studioProjectId
+    ? `/api/studio/handoff?lang=${lang}&project=${encodeURIComponent(studioProjectId)}`
+    : null
+  const legacyEditHref = href(lang, `/create/${item.id}`)
+  const editHref = studioEditHref ?? legacyEditHref
+  const openHref = primary === "view" ? href(lang, `/creation/${item.id}`) : editHref
 
   const isPublished = item.status === "published"
   const statusLabel = isPublished
@@ -174,31 +179,56 @@ export function WorksRow({
       ? copy.createHiddenBadge[lang]
       : copy.createDraftBadge[lang]
 
+  const thumbBody = (
+    <>
+      {cover ? (
+        <PixelArt src={cover} alt="" variant="thumb" framed={false} />
+      ) : (
+        <div className="pixel-thumb bg-soft" />
+      )}
+      <div className="absolute inset-0 bg-fg/0 transition-colors group-hover:bg-fg/5" />
+    </>
+  )
+
   return (
     <li className="min-w-0">
       <article className="group flex h-full min-w-0 flex-col rounded-none border border-line bg-card transition-colors hover:border-fg/40">
         {/* Thumbnail */}
-        <Link
-          href={openHref}
-          className="relative block aspect-square w-full overflow-hidden border-b border-line bg-soft"
-          aria-label={title}
-          tabIndex={-1}
-        >
-          {cover ? (
-            <PixelArt src={cover} alt="" variant="thumb" framed={false} />
-          ) : (
-            <div className="pixel-thumb bg-soft" />
-          )}
-          <div className="absolute inset-0 bg-fg/0 transition-colors group-hover:bg-fg/5" />
-        </Link>
+        {openHref.startsWith("/api/") ? (
+          <a
+            href={openHref}
+            className="relative block aspect-square w-full overflow-hidden border-b border-line bg-soft"
+            aria-label={title}
+            tabIndex={-1}
+          >
+            {thumbBody}
+          </a>
+        ) : (
+          <Link
+            href={openHref}
+            className="relative block aspect-square w-full overflow-hidden border-b border-line bg-soft"
+            aria-label={title}
+            tabIndex={-1}
+          >
+            {thumbBody}
+          </Link>
+        )}
 
         {/* Card Details */}
         <div className="flex min-w-0 flex-1 flex-col p-3">
-          <Link href={openHref} className="block min-w-0">
-            <p className="truncate text-[14px] font-semibold leading-snug text-fg transition-colors hover:text-[#ff4f00] sm:text-[15px]">
-              {title}
-            </p>
-          </Link>
+          {openHref.startsWith("/api/") ? (
+            <a href={openHref} className="block min-w-0">
+              <p className="truncate text-[14px] font-semibold leading-snug text-fg transition-colors hover:text-[#ff4f00] sm:text-[15px]">
+                {title}
+              </p>
+            </a>
+          ) : (
+            <Link href={openHref} className="block min-w-0">
+              <p className="truncate text-[14px] font-semibold leading-snug text-fg transition-colors hover:text-[#ff4f00] sm:text-[15px]">
+                {title}
+              </p>
+            </Link>
+          )}
 
           {/* Date & Status Metadata */}
           <div className="mt-1 flex items-center gap-1.5 text-[12px] tabular-nums text-muted">
@@ -206,6 +236,11 @@ export function WorksRow({
             <span className="min-w-0 truncate">
               {statusLabel} · {formatDayMonthYear(item.updated_at, lang)}
             </span>
+            {studioProjectId ? (
+              <span className="ml-auto shrink-0 rounded-[2px] border border-line bg-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-fg">
+                {copy.studioBadgeShort[lang]}
+              </span>
+            ) : null}
           </div>
 
           {/* Action Button Row */}
@@ -219,17 +254,37 @@ export function WorksRow({
                   <PixelIcon name="eye" className="h-3.5 w-3.5 shrink-0 text-muted" />
                   <span className="truncate">{copy.worksView[lang]}</span>
                 </Link>
-                <Link
-                  href={href(lang, `/create/${item.id}`)}
-                  className="inline-flex h-8 min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-[2px] border border-line bg-soft px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-fg/30 hover:bg-card sm:flex-none sm:px-3"
-                >
-                  <PixelIcon name="pencil" className="h-3.5 w-3.5 shrink-0 text-muted" />
-                  <span className="truncate">{copy.createEdit[lang]}</span>
-                </Link>
+                {studioEditHref ? (
+                  <a
+                    href={studioEditHref}
+                    data-testid={`works-edit-studio-${item.id}`}
+                    className="inline-flex h-8 min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-[2px] border border-line bg-soft px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-fg/30 hover:bg-card sm:flex-none sm:px-3"
+                  >
+                    <PixelIcon name="brush" className="h-3.5 w-3.5 shrink-0 text-muted" />
+                    <span className="truncate">{copy.studioEditThis[lang]}</span>
+                  </a>
+                ) : (
+                  <Link
+                    href={legacyEditHref}
+                    className="inline-flex h-8 min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-[2px] border border-line bg-soft px-2.5 text-[12px] font-medium text-fg transition-colors hover:border-fg/30 hover:bg-card sm:flex-none sm:px-3"
+                  >
+                    <PixelIcon name="pencil" className="h-3.5 w-3.5 shrink-0 text-muted" />
+                    <span className="truncate">{copy.createEdit[lang]}</span>
+                  </Link>
+                )}
               </>
+            ) : studioEditHref ? (
+              <a
+                href={studioEditHref}
+                data-testid={`works-continue-studio-${item.id}`}
+                className="inline-flex h-8 min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-[2px] bg-[#ff4f00] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#e04400] sm:flex-none sm:px-3.5"
+              >
+                <PixelIcon name="brush" className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{copy.worksContinue[lang]}</span>
+              </a>
             ) : (
               <Link
-                href={href(lang, `/create/${item.id}`)}
+                href={legacyEditHref}
                 className="inline-flex h-8 min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-[2px] bg-[#ff4f00] px-3 text-[12px] font-medium text-white transition-colors hover:bg-[#e04400] sm:flex-none sm:px-3.5"
               >
                 <PixelIcon name="pencil" className="h-3.5 w-3.5 shrink-0" />

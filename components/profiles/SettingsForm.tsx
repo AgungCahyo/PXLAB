@@ -36,32 +36,31 @@ type SectionKey = "profile" | "appearance" | "app" | "account"
 const sections: {
   key: SectionKey
   icon: ReactNode
-  labelId: string
-  labelEn: string
+  labelKey:
+    | "settingsSectionProfile"
+    | "settingsSectionAppearance"
+    | "settingsSectionApp"
+    | "settingsSectionAccount"
 }[] = [
   {
     key: "profile",
     icon: <User className="size-[18px]" strokeWidth={2} />,
-    labelId: "Profil",
-    labelEn: "Profile",
+    labelKey: "settingsSectionProfile",
   },
   {
     key: "appearance",
     icon: <Globe className="size-[18px]" strokeWidth={2} />,
-    labelId: "Tampilan",
-    labelEn: "Appearance",
+    labelKey: "settingsSectionAppearance",
   },
   {
     key: "app",
     icon: <Monitor className="size-[18px]" strokeWidth={2} />,
-    labelId: "Aplikasi",
-    labelEn: "Application",
+    labelKey: "settingsSectionApp",
   },
   {
     key: "account",
     icon: <LogOut className="size-[18px]" strokeWidth={2} />,
-    labelId: "Akun",
-    labelEn: "Account",
+    labelKey: "settingsSectionAccount",
   },
 ]
 
@@ -253,8 +252,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
             ? copy.nav.signOut[lang]
             : ""
 
-  const sectionLabel = (s: (typeof sections)[0]) =>
-    lang === "id" ? s.labelId : s.labelEn
+  const sectionLabel = (s: (typeof sections)[0]) => copy[s.labelKey][lang]
 
   return (
     <>
@@ -295,7 +293,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
           {/* Mobile: flat list all sections */}
           <SettingsCard className="lg:hidden">
             {/* Profile section */}
-            <CardSection title={lang === "id" ? "Profil" : "Profile"}>
+            <CardSection title={copy.settingsSectionProfile[lang]}>
               <div className="space-y-1">
                 <SettingsRow
                   href={href(lang, "/profile/edit")}
@@ -313,7 +311,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
             </CardSection>
 
             {/* Appearance section */}
-            <CardSection title={lang === "id" ? "Tampilan" : "Appearance"}>
+            <CardSection title={copy.settingsSectionAppearance[lang]}>
               <div className="space-y-1">
                 <SettingsRow
                   icon={<Globe className="size-4" />}
@@ -326,7 +324,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
             </CardSection>
 
             {/* Application section */}
-            <CardSection title={lang === "id" ? "Aplikasi" : "Application"}>
+            <CardSection title={copy.settingsSectionApp[lang]}>
               <div className="space-y-1">
                 <SettingsRow
                   icon={<Package className="size-4" />}
@@ -338,7 +336,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
             </CardSection>
 
             {/* Account section */}
-            <CardSection title={lang === "id" ? "Akun" : "Account"}>
+            <CardSection title={copy.settingsSectionAccount[lang]}>
               <div className="space-y-1">
                 <a
                   href="#account-security"
@@ -416,13 +414,13 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
             className={activeSection === "appearance" ? "hidden lg:block" : "lg:hidden"}
           >
             <CardSection
-              title={lang === "id" ? "Bahasa" : "Language"}
+              title={copy.settingsLanguage[lang]}
               description={copy.settingsLanguageHint[lang]}
             >
               <div className="mt-3 flex items-center gap-3">
                 <LanguageSwitch lang={lang} />
                 <p className="text-[13px] text-muted">
-                  {lang === "id" ? "Bahasa Indonesia / English" : "Indonesian / English"}
+                  {copy.settingsLanguageNames[lang]}
                 </p>
               </div>
             </CardSection>
@@ -431,7 +429,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
           {/* Application section */}
           <SettingsCard className={activeSection === "app" ? "hidden lg:block" : "lg:hidden"}>
             <CardSection
-              title={lang === "id" ? "Instal Aplikasi" : "Install App"}
+              title={copy.settingsRowPwa[lang]}
               description={copy.pwaInstallHint[lang]}
             >
               <div className="mt-3">
@@ -444,7 +442,7 @@ export function SettingsForm({ lang, profile }: { lang: Lang; profile: MemberPro
           <SettingsCard
             className={activeSection === "account" ? "hidden lg:block" : "lg:hidden"}
           >
-            <CardSection title={lang === "id" ? "Sesi" : "Session"}>
+            <CardSection title={copy.settingsSession[lang]}>
               <div className="space-y-1">
                 <a
                   href="#account-security"
