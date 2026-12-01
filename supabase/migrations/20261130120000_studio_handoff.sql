@@ -1,3 +1,41 @@
+-- Table: studio_handoff_tokens (Single-use short-lived nonces for Studio handoff)
+create table if not exists public.studio_handoff_tokens (
+  nonce uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  access_token text not null,
+  refresh_token text not null,
+  expires_at timestamptz not null default (now() + interval '2 minutes'),
+  used boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_studio_handoff_tokens_user on public.studio_handoff_tokens(user_id);
+create index if not exists idx_studio_handoff_tokens_expires on public.studio_handoff_tokens(expires_at) where not used;
+
+alter table public.studio_handoff_tokens enable row level security;
+
+-- Only service role can access and manipulate handoff tokens directly
+create policy "Service role only for studio handoff tokens"
+  on public.studio_handoff_tokens
+  for all
+  to service_role
+  using (true)
+  with check (true);
+
+-- Ensure storage bucket for published studio covers exists
+insert into storage.buckets (id, name, public)
+values ('community-covers', 'community-covers', true)
+on conflict (id) do nothing;
+
+create policy "Public read for community covers"
+  on storage.objects for select
+  using (bucket_id = 'community-covers');
+
+create policy "Authenticated users can upload covers"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'community-covers');
+
 -- One-time Studio handoff tickets and a logout epoch.
 -- The Next.js app uses the anon key and the caller's session.
 -- It does not use the service-role key.

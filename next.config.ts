@@ -27,6 +27,7 @@ const indonesianRoutes = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
