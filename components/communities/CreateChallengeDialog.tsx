@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useActionState, useEffect, useState } from "react"
+import { useActionState, useState } from "react"
 import { Alert } from "@/components/ui/Alert"
 import { Dialog } from "@/components/ui/Dialog"
 import { Input } from "@/components/ui/Input"
@@ -10,8 +10,10 @@ import { socialButtonClass } from "@/components/social/socialButton"
 import { formatCommunityActionError } from "@/components/communities/CommunityErrors"
 import {
   createChallengeAction,
+  updateChallengeAction,
   type CommunityModuleActionState,
 } from "@/features/communities/actions"
+import type { ChallengeSummary } from "@/features/communities/queries"
 import { creationCategoryLabels } from "@/lib/copy"
 import { socialCopy } from "@/lib/copy-social"
 import { href, type Lang } from "@/lib/i18n"
@@ -30,6 +32,7 @@ type Props = {
   onClose: () => void
   groupId?: string | null
   groupName?: string | null
+  editing?: ChallengeSummary | null
 }
 
 export function CreateChallengeDialog({
@@ -38,34 +41,54 @@ export function CreateChallengeDialog({
   onClose,
   groupId = null,
   groupName = null,
+  editing = null,
 }: Props) {
   const router = useRouter()
   const t = socialCopy.challenges
-  const [paletteInput, setPaletteInput] = useState("")
+  const isEdit = Boolean(editing)
+
+  const initialPalette = editing ? editing.paletteConstraint.join(", ") : ""
+  const [prevEditingId, setPrevEditingId] = useState<string | null>(editing?.id ?? null)
+  const [paletteInput, setPaletteInput] = useState(initialPalette)
+  if ((editing?.id ?? null) !== prevEditingId) {
+    setPrevEditingId(editing?.id ?? null)
+    setPaletteInput(editing ? editing.paletteConstraint.join(", ") : "")
+  }
+
   const previewPalette = parsePaletteConstraint(paletteInput)
 
   const [state, action, pending] = useActionState<CommunityModuleActionState, FormData>(
-    createChallengeAction,
+    async (prevState, formData) => {
+      const result = await (isEdit ? updateChallengeAction : createChallengeAction)(
+        prevState,
+        formData,
+      )
+      if (result && "ok" in result && result.ok) {
+        onClose()
+        if (result.slug && !isEdit) {
+          router.push(href(lang, `/challenges/${result.slug}`))
+        } else {
+          router.refresh()
+        }
+      }
+      return result
+    },
     null,
   )
 
-  useEffect(() => {
-    if (state && "ok" in state && state.ok) {
-      onClose()
-      if (state.slug) {
-        router.push(href(lang, `/challenges/${state.slug}`))
-      } else {
-        router.refresh()
-      }
-    }
-  }, [state, lang, onClose, router])
-
   return (
-    <Dialog open={open} onClose={onClose} title={t.createTitle[lang]} tone="social" size="md">
-      <form action={action} className="grid gap-4">
-        {groupId ? <input type="hidden" name="groupId" value={groupId} /> : null}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={isEdit ? t.editTitle[lang] : t.createTitle[lang]}
+      tone="social"
+      size="md"
+    >
+      <form key={editing?.id ?? "create"} action={action} className="grid gap-4">
+        {editing ? <input type="hidden" name="challengeId" value={editing.id} /> : null}
+        {!isEdit && groupId ? <input type="hidden" name="groupId" value={groupId} /> : null}
 
-        {groupName ? (
+        {groupName && !isEdit ? (
           <p className="rounded-[2px] border border-line bg-soft px-3 py-2 text-[13px] text-muted">
             {t.hostedInGroup[lang]}: <strong className="text-fg">{groupName}</strong>
           </p>
@@ -83,6 +106,7 @@ export function CreateChallengeDialog({
           required
           minLength={CHALLENGE_TITLE_MIN}
           maxLength={CHALLENGE_TITLE_MAX}
+          defaultValue={editing?.title ?? ""}
           label={t.fieldTitle[lang]}
           placeholder={t.fieldTitlePlaceholder[lang]}
         />
@@ -94,6 +118,7 @@ export function CreateChallengeDialog({
           rows={3}
           minLength={CHALLENGE_PROMPT_MIN}
           maxLength={CHALLENGE_PROMPT_MAX}
+          defaultValue={editing?.prompt ?? ""}
           label={t.fieldPrompt[lang]}
           placeholder={t.fieldPromptPlaceholder[lang]}
         />
@@ -103,6 +128,7 @@ export function CreateChallengeDialog({
             id="challenge-tag"
             name="themeTag"
             maxLength={24}
+            defaultValue={editing?.themeTag ?? ""}
             label={t.fieldThemeTag[lang]}
             placeholder={t.fieldThemeTagPlaceholder[lang]}
           />
@@ -114,7 +140,7 @@ export function CreateChallengeDialog({
             <select
               id="challenge-canvas"
               name="canvasPreset"
-              defaultValue=""
+              defaultValue={editing?.canvasPreset ?? ""}
               className="min-h-11 w-full rounded-[2px] border border-line bg-soft px-3 text-[14px] text-fg focus-visible:border-accent focus-visible:bg-card focus-visible:outline-none"
             >
               <option value="">{t.canvasAny[lang]}</option>
@@ -126,22 +152,41 @@ export function CreateChallengeDialog({
             </select>
           </div>
 
-          <div className="grid gap-1.5">
-            <label htmlFor="challenge-duration" className="text-[14px] font-semibold text-fg">
-              {t.fieldDuration[lang]}
-            </label>
-            <select
-              id="challenge-duration"
-              name="durationDays"
-              defaultValue="7"
-              className="min-h-11 w-full rounded-[2px] border border-line bg-soft px-3 text-[14px] text-fg focus-visible:border-accent focus-visible:bg-card focus-visible:outline-none"
-            >
-              <option value="3">{t.duration3d[lang]}</option>
-              <option value="7">{t.duration7d[lang]}</option>
-              <option value="14">{t.duration14d[lang]}</option>
-              <option value="30">{t.duration30d[lang]}</option>
-            </select>
-          </div>
+          {isEdit ? (
+            <div className="grid gap-1.5">
+              <label htmlFor="challenge-extend" className="text-[14px] font-semibold text-fg">
+                {t.extendDuration[lang]}
+              </label>
+              <select
+                id="challenge-extend"
+                name="extendDays"
+                defaultValue="0"
+                className="min-h-11 w-full rounded-[2px] border border-line bg-soft px-3 text-[14px] text-fg focus-visible:border-accent focus-visible:bg-card focus-visible:outline-none"
+              >
+                <option value="0">{t.noExtend[lang]}</option>
+                <option value="3">+{t.duration3d[lang]}</option>
+                <option value="7">+{t.duration7d[lang]}</option>
+                <option value="14">+{t.duration14d[lang]}</option>
+              </select>
+            </div>
+          ) : (
+            <div className="grid gap-1.5">
+              <label htmlFor="challenge-duration" className="text-[14px] font-semibold text-fg">
+                {t.fieldDuration[lang]}
+              </label>
+              <select
+                id="challenge-duration"
+                name="durationDays"
+                defaultValue="7"
+                className="min-h-11 w-full rounded-[2px] border border-line bg-soft px-3 text-[14px] text-fg focus-visible:border-accent focus-visible:bg-card focus-visible:outline-none"
+              >
+                <option value="3">{t.duration3d[lang]}</option>
+                <option value="7">{t.duration7d[lang]}</option>
+                <option value="14">{t.duration14d[lang]}</option>
+                <option value="30">{t.duration30d[lang]}</option>
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-2">
@@ -180,7 +225,13 @@ export function CreateChallengeDialog({
             disabled={pending}
             className={socialButtonClass({ variant: "brand", size: "md" })}
           >
-            {pending ? t.creating[lang] : t.submitCreate[lang]}
+            {pending
+              ? isEdit
+                ? t.saving[lang]
+                : t.creating[lang]
+              : isEdit
+                ? t.submitSave[lang]
+                : t.submitCreate[lang]}
           </button>
         </div>
       </form>

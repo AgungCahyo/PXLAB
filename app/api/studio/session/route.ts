@@ -29,6 +29,11 @@ export function OPTIONS(request: Request) {
   return new NextResponse(null, { status: 204, headers: cors(request) })
 }
 
+/**
+ * Exchanges a one-time handoff nonce for an access-token-only session and optional context.
+ * Refresh tokens are intentionally withheld across origins so Supabase refresh-token rotation
+ * cannot cause cross-app token reuse revocation.
+ */
 export async function POST(request: Request) {
   const headers = cors(request)
   if (!isStudioOrigin(request.headers.get("origin"))) {
@@ -45,9 +50,11 @@ export async function POST(request: Request) {
     {
       user: payload.user,
       accessToken: payload.accessToken,
-      refreshToken: payload.refreshToken,
       expiresAt: payload.expiresAt,
       epoch: payload.epoch,
+      context: payload.context ?? null,
+      sessionMode: "access_token_only",
+      reauthPath: "/api/studio/handoff",
     },
     { headers },
   )

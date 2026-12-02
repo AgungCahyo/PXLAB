@@ -36,6 +36,10 @@ import { Dialog } from "@/components/ui/Dialog"
 import { PixelIcon, type PixelIconName } from "@/components/ui/PixelIcon"
 import { SizeSlider } from "@/components/ui/SizeSlider"
 import {
+  createGroupPostAction,
+  submitChallengeEntryAction,
+} from "@/features/communities/actions"
+import {
   deleteCreationAction,
   discardVirginPixelDraftAction,
   updatePixelCreationAction,
@@ -118,12 +122,16 @@ export function PlaygroundForm({
   initialSource,
   loadBroken,
   remixOf = null,
+  challengeContext = null,
+  groupContext = null,
 }: {
   lang: Lang
   creation: CreationRow
   initialSource: PixelSource | null
   loadBroken: boolean
   remixOf?: { id: string; title: string; authorUsername: string } | null
+  challengeContext?: { id: string; slug: string; title: string } | null
+  groupContext?: { id: string; slug: string; name: string } | null
 }) {
   const header = pixelContentSchema.safeParse(creation.content)
   const width = header.success ? header.data.width : 64
@@ -198,6 +206,10 @@ export function PlaygroundForm({
   const [publishName, setPublishName] = useState("")
   const [nameError, setNameError] = useState(false)
   const [publishDoneOpen, setPublishDoneOpen] = useState(false)
+  const [contextSubmitting, setContextSubmitting] = useState<"challenge" | "group" | null>(null)
+  const [challengeSubmitted, setChallengeSubmitted] = useState(false)
+  const [groupShared, setGroupShared] = useState(false)
+  const [contextError, setContextError] = useState<string | null>(null)
   const [captionNudgeOpen, setCaptionNudgeOpen] = useState(false)
   const [title, setTitle] = useState(isUnnamedTitle(creation.title) ? "" : creation.title)
   const [caption, setCaption] = useState(creation.caption ?? "")
@@ -2582,6 +2594,81 @@ export function PlaygroundForm({
         </div>
         {!captionRef.current.trim() ? (
           <p className="mt-2 text-[13px] text-muted">{copy.worksPublishAddCaptionHint[lang]}</p>
+        ) : null}
+        {contextError ? (
+          <Alert tone="error" flat className="mt-3">
+            {contextError}
+          </Alert>
+        ) : null}
+        {challengeContext || groupContext ? (
+          <div className="mt-3 flex flex-col gap-2">
+            {challengeContext ? (
+              challengeSubmitted ? (
+                <a
+                  href={href(lang, `/challenges/${challengeContext.slug}`)}
+                  className={buttonClassName({ className: "w-full justify-center" })}
+                >
+                  {challengeContext.title} →
+                </a>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={contextSubmitting !== null}
+                  onClick={() => {
+                    setContextError(null)
+                    setContextSubmitting("challenge")
+                    const fd = new FormData()
+                    fd.set("challengeId", challengeContext.id)
+                    fd.set("creationId", creation.id)
+                    void submitChallengeEntryAction(null, fd)
+                      .then((res) => {
+                        if (res && "ok" in res && res.ok) setChallengeSubmitted(true)
+                        else setContextError(copy.errors.invalid_input[lang])
+                      })
+                      .finally(() => setContextSubmitting(null))
+                  }}
+                >
+                  {copy.createSubmitToChallengeCta[lang].replace(
+                    "{title}",
+                    challengeContext.title,
+                  )}
+                </Button>
+              )
+            ) : null}
+
+            {groupContext ? (
+              groupShared ? (
+                <a
+                  href={href(lang, `/groups/${groupContext.slug}`)}
+                  className={buttonClassName({ className: "w-full justify-center" })}
+                >
+                  {groupContext.name} →
+                </a>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={contextSubmitting !== null}
+                  onClick={() => {
+                    setContextError(null)
+                    setContextSubmitting("group")
+                    const fd = new FormData()
+                    fd.set("groupId", groupContext.id)
+                    fd.set("creationId", creation.id)
+                    fd.set("body", titleRef.current.trim() || groupContext.name)
+                    void createGroupPostAction(null, fd)
+                      .then((res) => {
+                        if (res && "ok" in res && res.ok) setGroupShared(true)
+                        else setContextError(copy.errors.invalid_input[lang])
+                      })
+                      .finally(() => setContextSubmitting(null))
+                  }}
+                >
+                  {copy.createShareToGroupCta[lang].replace("{name}", groupContext.name)}
+                </Button>
+              )
+            ) : null}
+          </div>
         ) : null}
         <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <a

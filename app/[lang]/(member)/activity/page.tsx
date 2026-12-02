@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
+import { Mail, Trophy, Users } from "lucide-react"
 import { Comment, GitBranch, MessageReply, UserPlus } from "pixelarticons/react"
 
 import { CollectionShell } from "@/components/feeds/CollectionShell"
@@ -39,6 +40,9 @@ function kindIcon(kind: ActivityResponseKind) {
   if (kind === "reply") return <MessageReply width={18} height={18} aria-hidden="true" />
   if (kind === "remix") return <GitBranch width={18} height={18} aria-hidden="true" />
   if (kind === "follow") return <UserPlus width={18} height={18} aria-hidden="true" />
+  if (kind === "challenge_entry") return <Trophy className="h-4 w-4" aria-hidden="true" />
+  if (kind === "group_post") return <Users className="h-4 w-4" aria-hidden="true" />
+  if (kind === "group_invite") return <Mail className="h-4 w-4" aria-hidden="true" />
   return <Comment width={18} height={18} aria-hidden="true" />
 }
 
@@ -48,11 +52,17 @@ function kindLabel(kind: ActivityResponseKind, lang: Lang) {
   if (kind === "reply") return n.kindReply[lang]
   if (kind === "appreciate") return n.kindAppreciate[lang]
   if (kind === "follow") return n.kindFollow[lang]
+  if (kind === "challenge_entry") return n.kindChallengeEntry[lang]
+  if (kind === "group_post") return n.kindGroupPost[lang]
+  if (kind === "group_invite") return n.kindGroupInvite[lang]
   return n.kindRemix[lang]
 }
 
 function templateFor(item: { kind: ActivityResponseKind }, lang: Lang) {
   if (item.kind === "follow") return socialCopy.notifications.followedYou[lang]
+  if (item.kind === "challenge_entry") return socialCopy.notifications.challengeEntryText[lang]
+  if (item.kind === "group_post") return socialCopy.notifications.groupPostText[lang]
+  if (item.kind === "group_invite") return socialCopy.notifications.groupInviteText[lang]
   return item.kind === "comment"
     ? copy.responsesComment[lang]
     : item.kind === "reply"
@@ -91,10 +101,15 @@ export default async function ActivityPage({ params }: { params: Promise<{ lang:
       {items.length ? (
         <ol className="space-y-2">
           {items.map((item) => {
-            const title = displayTitle(item.creationTitle, lang)
-            const targetHref = item.creationId
-              ? href(lang, `/creation/${item.creationId}`)
-              : href(lang, `/u/${item.actorUsername}`)
+            const title =
+              item.kind === "challenge_entry" || item.kind === "group_post" || item.kind === "group_invite"
+                ? item.creationTitle
+                : displayTitle(item.creationTitle, lang)
+            const targetHref = item.targetPath
+              ? href(lang, item.targetPath)
+              : item.creationId
+                ? href(lang, `/creation/${item.creationId}`)
+                : href(lang, `/u/${item.actorUsername}`)
             return (
               <li key={item.id}>
                 <Link

@@ -144,3 +144,58 @@ export function canSubmitToChallenge(args: {
   return true
 }
 
+export function canModerateCreationComment(args: {
+  sessionUserId: string | null
+  creationOwnerId: string
+  commentAuthorId: string
+  isAdmin?: boolean
+}) {
+  if (!args.sessionUserId) return false
+  if (args.isAdmin) return true
+  if (args.sessionUserId === args.creationOwnerId && args.commentAuthorId !== args.sessionUserId) {
+    return true
+  }
+  return false
+}
+
+export function canEditGroupPost(args: {
+  sessionUserId: string | null
+  authorId: string
+  isMember: boolean
+}) {
+  return Boolean(args.sessionUserId) && args.isMember && args.sessionUserId === args.authorId
+}
+
+export function canInviteToGroup(args: {
+  sessionUserId: string | null
+  ownerId: string
+  memberRole?: "owner" | "moderator" | "member" | null
+}) {
+  return canManageGroup(args)
+}
+
+export function canManageGroupMemberRole(args: {
+  sessionUserId: string | null
+  ownerId: string
+  targetUserId: string
+}) {
+  return Boolean(args.sessionUserId) && args.sessionUserId === args.ownerId && args.targetUserId !== args.ownerId
+}
+
+export function canRemoveGroupMember(args: {
+  sessionUserId: string | null
+  ownerId: string
+  targetUserId: string
+}) {
+  return Boolean(args.sessionUserId) && args.sessionUserId === args.ownerId && args.targetUserId !== args.ownerId
+}
+
+export function challengeMatchesCanvasPreset(
+  challengePreset: string | null | undefined,
+  creationCategory: string | null | undefined,
+): boolean {
+  if (!challengePreset) return true
+  return creationCategory === challengePreset
+}
+
+

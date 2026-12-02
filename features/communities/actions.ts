@@ -3,12 +3,16 @@
 import { revalidatePath } from "next/cache"
 import {
   canEditGroupDetails,
+  canEditGroupPost,
+  canInviteToGroup,
   canManageChallenge,
   canManageGroup,
+  canManageGroupMemberRole,
+  canRemoveGroupMember,
   canSubmitToChallenge,
 } from "@/lib/auth/permissions"
 import { takeRateLimit } from "@/lib/auth/rate-limit"
-import { getCurrentProfile } from "@/lib/auth/session"
+import { getCurrentProfile, getSessionUserId } from "@/lib/auth/session"
 import { href } from "@/lib/i18n"
 import {
   CHALLENGE_CREATE_PER_DAY,
@@ -19,18 +23,30 @@ import {
 } from "@/lib/site"
 import { createServerSupabase } from "@/lib/supabase/server"
 import {
+  challengeEntryIdSchema,
   challengeIdSchema,
   createChallengeSchema,
   createGroupSchema,
   groupIdSchema,
+  groupInviteIdSchema,
   groupPostIdSchema,
   groupPostSchema,
+  inviteGroupMemberSchema,
   parsePaletteConstraint,
+  removeGroupMemberSchema,
+  respondGroupInviteSchema,
   slugifyCommunityName,
   submitChallengeEntrySchema,
+  updateChallengeSchema,
+  updateGroupMemberRoleSchema,
+  updateGroupPostSchema,
   updateGroupSchema,
-  challengeEntryIdSchema,
 } from "@/lib/validations/communities"
+import {
+  GROUP_POSTS_PAGE_SIZE,
+  listGroupPostsPage,
+  type GroupPostItem,
+} from "@/features/communities/queries"
 
 export type CommunityModuleActionState =
   | {
@@ -40,7 +56,12 @@ export type CommunityModuleActionState =
       deleted?: boolean
       postId?: string
       entryId?: string
+      inviteId?: string
+      decision?: "accepted" | "declined"
       status?: "active" | "ended"
+      updatedAt?: string
+      targetUserId?: string
+      role?: "member" | "moderator"
     }
   | {
       error:
@@ -51,6 +72,9 @@ export type CommunityModuleActionState =
         | "rate_limited"
         | "group_member_required"
         | "max_entries_reached"
+        | "user_not_found"
+        | "already_member"
+        | "invite_pending"
         | "migration_required"
         | "unavailable"
     }
@@ -62,7 +86,16 @@ function isMigrationMissing(code: string | undefined, message: string | undefine
     code === "42P01" ||
     code === "42703" ||
     code === "PGRST205" ||
-    Boolean(message && /groups|group_members|group_posts|challenges|challenge_entries/.test(message))
+    Boolean(message && /groups|group_members|group_posts|group_invites|challenges|challenge_entries/.test(message))
+  )
+}
+
+function isRpcMissing(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  return (
+    error.code === "PGRST202" ||
+    error.code === "42883" ||
+    /could not find the function|schema cache|undefined function/i.test(error.message ?? "")
   )
 }
 
@@ -239,7 +272,11 @@ export async function deleteGroupAction(
     .eq("id", parsedId.data)
     .eq("owner_id", profile.id)
 
-  if (error) return { error: "unavailable" }
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
 
   revalidateGroupRoutes(existing.slug as string)
   return { ok: true, deleted: true }
@@ -442,10 +479,367 @@ export async function deleteGroupPostAction(
   if (!isAuthor && !isManager) return { error: "forbidden" }
 
   const { error } = await supabase.from("group_posts").delete().eq("id", parsedPostId.data)
-  if (error) return { error: "unavailable" }
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
 
   revalidateGroupRoutes(group.slug as string)
   return { ok: true, deleted: true }
+}
+
+export async function updateGroupPostAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const parsed = updateGroupPostSchema.safeParse({
+    postId: String(formData.get("postId") ?? ""),
+    body: String(formData.get("body") ?? ""),
+  })
+  if (!parsed.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const { data: post } = await supabase
+    .from("group_posts")
+    .select("id, group_id, user_id")
+    .eq("id", parsed.data.postId)
+    .maybeSingle()
+  if (!post) return { error: "not_found" }
+
+  const [{ data: group }, { data: membership }] = await Promise.all([
+    supabase.from("groups").select("slug").eq("id", post.group_id).maybeSingle(),
+    supabase
+      .from("group_members")
+      .select("role")
+      .eq("group_id", post.group_id)
+      .eq("user_id", profile.id)
+      .maybeSingle(),
+  ])
+  if (!group) return { error: "not_found" }
+
+  if (
+    !canEditGroupPost({
+      sessionUserId: profile.id,
+      authorId: post.user_id as string,
+      isMember: Boolean(membership),
+    })
+  ) {
+    return { error: "forbidden" }
+  }
+
+  const updatedAt = new Date().toISOString()
+  const { error } = await supabase
+    .from("group_posts")
+    .update({ body: parsed.data.body, updated_at: updatedAt })
+    .eq("id", parsed.data.postId)
+    .eq("user_id", profile.id)
+
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
+
+  revalidateGroupRoutes(group.slug as string)
+  return { ok: true, postId: parsed.data.postId, updatedAt }
+}
+
+export async function loadMoreGroupPostsAction(
+  groupId: string,
+  offset: number,
+): Promise<{ posts: GroupPostItem[]; hasMore: boolean }> {
+  const parsedId = groupIdSchema.safeParse(groupId)
+  if (!parsedId.success || !Number.isFinite(offset) || offset < 0) {
+    return { posts: [], hasMore: false }
+  }
+  const viewerId = await getSessionUserId()
+  return listGroupPostsPage({
+    groupId: parsedId.data,
+    offset: Math.floor(offset),
+    limit: GROUP_POSTS_PAGE_SIZE,
+    viewerId,
+  })
+}
+
+export async function inviteGroupMemberAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const parsed = inviteGroupMemberSchema.safeParse({
+    groupId: String(formData.get("groupId") ?? ""),
+    username: String(formData.get("username") ?? ""),
+  })
+  if (!parsed.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const [{ data: group }, { data: membership }, { data: targetUser }] = await Promise.all([
+    supabase.from("groups").select("id, slug, owner_id").eq("id", parsed.data.groupId).maybeSingle(),
+    supabase
+      .from("group_members")
+      .select("role")
+      .eq("group_id", parsed.data.groupId)
+      .eq("user_id", profile.id)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("id, username")
+      .ilike("username", parsed.data.username)
+      .maybeSingle(),
+  ])
+
+  if (!group) return { error: "not_found" }
+  if (
+    !canInviteToGroup({
+      sessionUserId: profile.id,
+      ownerId: group.owner_id as string,
+      memberRole: (membership?.role as "owner" | "moderator" | "member" | undefined) ?? null,
+    })
+  ) {
+    return { error: "forbidden" }
+  }
+  if (!targetUser) return { error: "user_not_found" }
+  if (targetUser.id === profile.id) return { error: "invalid_input" }
+
+  const { data: existingMember } = await supabase
+    .from("group_members")
+    .select("user_id")
+    .eq("group_id", parsed.data.groupId)
+    .eq("user_id", targetUser.id)
+    .maybeSingle()
+
+  if (existingMember) return { error: "already_member" }
+
+  const { data: invite, error } = await supabase
+    .from("group_invites")
+    .insert({
+      group_id: parsed.data.groupId,
+      invited_user_id: targetUser.id,
+      inviter_id: profile.id,
+    })
+    .select("id")
+    .single()
+
+  if (error) {
+    if (error.code === "23505") return { error: "invite_pending" }
+    if (isMigrationMissing(error.code, error.message)) return { error: "migration_required" }
+    return { error: "unavailable" }
+  }
+
+  revalidateGroupRoutes(group.slug as string)
+  return { ok: true, inviteId: invite.id as string }
+}
+
+export async function respondGroupInviteAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const parsed = respondGroupInviteSchema.safeParse({
+    inviteId: String(formData.get("inviteId") ?? ""),
+    decision: String(formData.get("decision") ?? ""),
+  })
+  if (!parsed.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const { data, error } = await supabase.rpc("respond_group_invite", {
+    p_invite_id: parsed.data.inviteId,
+    p_decision: parsed.data.decision,
+  })
+
+  if (!error && data && typeof data === "object") {
+    const res = data as { error?: string; slug?: string }
+    if (res.error === "not_found") return { error: "not_found" }
+    if (res.error === "forbidden" || res.error === "not_authenticated") return { error: "forbidden" }
+    if (res.error) return { error: "invalid_input" }
+    revalidateGroupRoutes(res.slug ?? null)
+    return {
+      ok: true,
+      inviteId: parsed.data.inviteId,
+      decision: parsed.data.decision,
+      slug: res.slug,
+      joined: parsed.data.decision === "accepted",
+    }
+  }
+
+  if (error && !isRpcMissing(error)) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
+
+  return { error: "migration_required" }
+}
+
+export async function revokeGroupInviteAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const parsedId = groupInviteIdSchema.safeParse(String(formData.get("inviteId") ?? ""))
+  if (!parsedId.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const { data: invite } = await supabase
+    .from("group_invites")
+    .select("id, group_id, status")
+    .eq("id", parsedId.data)
+    .maybeSingle()
+
+  if (!invite) return { error: "not_found" }
+
+  const [{ data: group }, { data: membership }] = await Promise.all([
+    supabase.from("groups").select("slug, owner_id").eq("id", invite.group_id).maybeSingle(),
+    supabase
+      .from("group_members")
+      .select("role")
+      .eq("group_id", invite.group_id)
+      .eq("user_id", profile.id)
+      .maybeSingle(),
+  ])
+  if (!group) return { error: "not_found" }
+
+  if (
+    !canInviteToGroup({
+      sessionUserId: profile.id,
+      ownerId: group.owner_id as string,
+      memberRole: (membership?.role as "owner" | "moderator" | "member" | undefined) ?? null,
+    })
+  ) {
+    return { error: "forbidden" }
+  }
+
+  const { error } = await supabase
+    .from("group_invites")
+    .update({ status: "revoked", responded_at: new Date().toISOString() })
+    .eq("id", parsedId.data)
+    .eq("status", "pending")
+
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
+
+  revalidateGroupRoutes(group.slug as string)
+  return { ok: true, deleted: true, inviteId: parsedId.data }
+}
+
+export async function updateGroupMemberRoleAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const parsed = updateGroupMemberRoleSchema.safeParse({
+    groupId: String(formData.get("groupId") ?? ""),
+    targetUserId: String(formData.get("targetUserId") ?? ""),
+    role: String(formData.get("role") ?? ""),
+  })
+  if (!parsed.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const { data: group } = await supabase
+    .from("groups")
+    .select("id, slug, owner_id")
+    .eq("id", parsed.data.groupId)
+    .maybeSingle()
+  if (!group) return { error: "not_found" }
+
+  if (
+    !canManageGroupMemberRole({
+      sessionUserId: profile.id,
+      ownerId: group.owner_id as string,
+      targetUserId: parsed.data.targetUserId,
+    })
+  ) {
+    return { error: "forbidden" }
+  }
+
+  const { error } = await supabase
+    .from("group_members")
+    .update({ role: parsed.data.role })
+    .eq("group_id", parsed.data.groupId)
+    .eq("user_id", parsed.data.targetUserId)
+
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
+
+  revalidateGroupRoutes(group.slug as string)
+  return { ok: true, targetUserId: parsed.data.targetUserId, role: parsed.data.role }
+}
+
+export async function removeGroupMemberAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const parsed = removeGroupMemberSchema.safeParse({
+    groupId: String(formData.get("groupId") ?? ""),
+    targetUserId: String(formData.get("targetUserId") ?? ""),
+  })
+  if (!parsed.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const { data: group } = await supabase
+    .from("groups")
+    .select("id, slug, owner_id")
+    .eq("id", parsed.data.groupId)
+    .maybeSingle()
+  if (!group) return { error: "not_found" }
+
+  if (
+    !canRemoveGroupMember({
+      sessionUserId: profile.id,
+      ownerId: group.owner_id as string,
+      targetUserId: parsed.data.targetUserId,
+    })
+  ) {
+    return { error: "forbidden" }
+  }
+
+  const { error } = await supabase
+    .from("group_members")
+    .delete()
+    .eq("group_id", parsed.data.groupId)
+    .eq("user_id", parsed.data.targetUserId)
+
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
+
+  revalidateGroupRoutes(group.slug as string)
+  return { ok: true, deleted: true, targetUserId: parsed.data.targetUserId }
 }
 
 export async function createChallengeAction(
@@ -572,13 +966,85 @@ export async function updateChallengeStatusAction(
     .eq("id", parsedId.data)
     .eq("creator_id", profile.id)
 
-  if (error) return { error: "unavailable" }
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
 
   const groupRaw = Array.isArray(existing.groups) ? existing.groups[0] : existing.groups
   const groupSlug =
     groupRaw && typeof groupRaw === "object" ? ((groupRaw as { slug?: string }).slug ?? null) : null
   revalidateChallengeRoutes(existing.slug as string, groupSlug)
   return { ok: true, status: nextStatus }
+}
+
+export async function updateChallengeAction(
+  _state: CommunityModuleActionState,
+  formData: FormData,
+): Promise<CommunityModuleActionState> {
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "forbidden" }
+
+  const palette = parsePaletteConstraint(String(formData.get("palette") ?? ""))
+  const rawExtend = formData.get("extendDays")
+  const parsed = updateChallengeSchema.safeParse({
+    challengeId: String(formData.get("challengeId") ?? ""),
+    title: String(formData.get("title") ?? ""),
+    prompt: String(formData.get("prompt") ?? ""),
+    themeTag: formData.get("themeTag") ? String(formData.get("themeTag")) : undefined,
+    canvasPreset: formData.get("canvasPreset") ? String(formData.get("canvasPreset")) : null,
+    paletteConstraint: palette,
+    extendDays: rawExtend && String(rawExtend) !== "0" ? rawExtend : undefined,
+  })
+  if (!parsed.success) return { error: "invalid_input" }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "unavailable" }
+
+  const { data: existing } = await supabase
+    .from("challenges")
+    .select("id, slug, creator_id, status, ends_at, groups!challenges_group_id_fkey (slug)")
+    .eq("id", parsed.data.challengeId)
+    .maybeSingle()
+
+  if (!existing) return { error: "not_found" }
+  if (!canManageChallenge({ sessionUserId: profile.id, creatorId: existing.creator_id as string })) {
+    return { error: "forbidden" }
+  }
+
+  const patch: Record<string, unknown> = {
+    title: parsed.data.title,
+    prompt: parsed.data.prompt,
+    theme_tag: parsed.data.themeTag,
+    canvas_preset: parsed.data.canvasPreset,
+    palette_constraint: parsed.data.paletteConstraint,
+  }
+  if (parsed.data.extendDays && parsed.data.extendDays > 0) {
+    const baseMs = Math.max(Date.now(), Date.parse(existing.ends_at as string) || Date.now())
+    patch.ends_at = new Date(baseMs + parsed.data.extendDays * 24 * 60 * 60 * 1000).toISOString()
+    if (existing.status === "ended") {
+      patch.status = "active"
+    }
+  }
+
+  const { error } = await supabase
+    .from("challenges")
+    .update(patch)
+    .eq("id", parsed.data.challengeId)
+    .eq("creator_id", profile.id)
+
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
+
+  const groupRaw = Array.isArray(existing.groups) ? existing.groups[0] : existing.groups
+  const groupSlug =
+    groupRaw && typeof groupRaw === "object" ? ((groupRaw as { slug?: string }).slug ?? null) : null
+  revalidateChallengeRoutes(existing.slug as string, groupSlug)
+  return { ok: true, slug: existing.slug as string }
 }
 
 export async function deleteChallengeAction(
@@ -611,7 +1077,11 @@ export async function deleteChallengeAction(
     .eq("id", parsedId.data)
     .eq("creator_id", profile.id)
 
-  if (error) return { error: "unavailable" }
+  if (error) {
+    return isMigrationMissing(error.code, error.message)
+      ? { error: "migration_required" }
+      : { error: "unavailable" }
+  }
 
   const groupRaw = Array.isArray(existing.groups) ? existing.groups[0] : existing.groups
   const groupSlug =

@@ -48,8 +48,22 @@ export type GroupPostItem = {
   groupId: string
   body: string
   createdAt: string
+  updatedAt: string | null
   author: CommunityProfileSummary
   creation: CreationCard | null
+}
+
+export type GroupInviteItem = {
+  id: string
+  groupId: string
+  groupSlug: string | null
+  groupName: string | null
+  groupVisibility: GroupVisibility | null
+  groupAccent: string | null
+  status: "pending" | "accepted" | "declined" | "revoked"
+  createdAt: string
+  invitedUser: CommunityProfileSummary
+  inviter: CommunityProfileSummary
 }
 
 export type ChallengeSummary = {
@@ -102,7 +116,16 @@ function migrationMissing(code: string | undefined, message: string | undefined)
     code === "42P01" ||
     code === "42703" ||
     code === "PGRST205" ||
-    Boolean(message && /groups|group_members|group_posts|challenges|challenge_entries/.test(message))
+    Boolean(message && /groups|group_members|group_posts|group_invites|challenges|challenge_entries/.test(message))
+  )
+}
+
+function isRpcUnavailable(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  return (
+    error.code === "PGRST202" ||
+    error.code === "42883" ||
+    /could not find the function|schema cache|undefined function/i.test(error.message ?? "")
   )
 }
 
@@ -135,6 +158,38 @@ const POST_AUTHOR_EMBED =
   "profiles!group_posts_user_id_fkey (id, username, display_name, avatar_url, avatar_config)"
 const CHALLENGE_CREATOR_EMBED =
   "profiles!challenges_creator_id_fkey (id, username, display_name, avatar_url, avatar_config)"
+const INVITED_USER_EMBED =
+  "invited_user:profiles!group_invites_invited_user_id_fkey (id, username, display_name, avatar_url, avatar_config)"
+const INVITER_USER_EMBED =
+  "inviter:profiles!group_invites_inviter_id_fkey (id, username, display_name, avatar_url, avatar_config)"
+
+export const GROUP_POSTS_PAGE_SIZE = 20
+
+function mapGroupPostRow(p: Record<string, unknown>): GroupPostItem {
+  const rawCreation = Array.isArray(p.creations) ? p.creations[0] : p.creations
+  let creation: CreationCard | null = null
+  if (rawCreation && typeof rawCreation === "object") {
+    const card = cardFromRow(rawCreation as Record<string, unknown>)
+    if (card.status === "published" && !card.archived_at) {
+      creation = {
+        ...card,
+        cover_url: card.type === "pixel" ? card.cover_url || pixelCoverUrl(card.id) : card.cover_url,
+      }
+    }
+  }
+  return {
+    id: p.id as string,
+    groupId: p.group_id as string,
+    body: p.body as string,
+    createdAt: p.created_at as string,
+    updatedAt: typeof p.updated_at === "string" ? p.updated_at : null,
+    author: toProfileSummary(
+      p.user_id as string,
+      p.profiles as ProfileEmbedRow | ProfileEmbedRow[] | null,
+    ),
+    creation,
+  }
+}
 
 export async function listGroups(args: {
   tab?: "discover" | "joined"
@@ -203,17 +258,30 @@ export async function listGroups(args: {
   const postCounts = new Map<string, number>()
 
   if (groupIds.length > 0) {
-    const [{ data: memAll }, { data: postAll }] = await Promise.all([
-      supabase.from("group_members").select("group_id").in("group_id", groupIds),
-      supabase.from("group_posts").select("group_id").in("group_id", groupIds),
-    ])
-    for (const row of memAll ?? []) {
-      const gid = row.group_id as string
-      memberCounts.set(gid, (memberCounts.get(gid) ?? 0) + 1)
-    }
-    for (const row of postAll ?? []) {
-      const gid = row.group_id as string
-      postCounts.set(gid, (postCounts.get(gid) ?? 0) + 1)
+    const { data: statsRows, error: statsError } = await supabase.rpc("list_group_stats", {
+      p_group_ids: groupIds,
+    })
+
+    if (!statsError && Array.isArray(statsRows)) {
+      for (const s of statsRows as Array<Record<string, unknown>>) {
+        const gid = String(s.group_id ?? "")
+        if (!gid) continue
+        memberCounts.set(gid, typeof s.member_count === "number" ? s.member_count : 1)
+        postCounts.set(gid, typeof s.post_count === "number" ? s.post_count : 0)
+      }
+    } else if (isRpcUnavailable(statsError) || statsError) {
+      const [{ data: memAll }, { data: postAll }] = await Promise.all([
+        supabase.from("group_members").select("group_id").in("group_id", groupIds),
+        supabase.from("group_posts").select("group_id").in("group_id", groupIds),
+      ])
+      for (const row of memAll ?? []) {
+        const gid = row.group_id as string
+        memberCounts.set(gid, (memberCounts.get(gid) ?? 0) + 1)
+      }
+      for (const row of postAll ?? []) {
+        const gid = row.group_id as string
+        postCounts.set(gid, (postCounts.get(gid) ?? 0) + 1)
+      }
     }
   }
 
@@ -243,6 +311,91 @@ export async function listGroups(args: {
   return { items, failed: false, migrationRequired: false }
 }
 
+export async function listGroupPostsPage(args: {
+  groupId: string
+  offset?: number
+  limit?: number
+  viewerId?: string | null
+}): Promise<{ posts: GroupPostItem[]; hasMore: boolean }> {
+  const limit = Math.max(1, Math.min(40, args.limit ?? GROUP_POSTS_PAGE_SIZE))
+  const offset = Math.max(0, args.offset ?? 0)
+  const supabase = await getReaderSupabase(args.viewerId)
+  if (!supabase) return { posts: [], hasMore: false }
+
+  const selectWithUpdatedAt = `id, group_id, user_id, creation_id, body, created_at, updated_at, ${POST_AUTHOR_EMBED}, creations!group_posts_creation_id_fkey (${CARD_COLUMNS}, profiles!creations_user_id_fkey (username, display_name, avatar_url, avatar_config))`
+  const selectLegacy = `id, group_id, user_id, creation_id, body, created_at, ${POST_AUTHOR_EMBED}, creations!group_posts_creation_id_fkey (${CARD_COLUMNS}, profiles!creations_user_id_fkey (username, display_name, avatar_url, avatar_config))`
+
+  let { data: postRows, error } = await supabase
+    .from("group_posts")
+    .select(selectWithUpdatedAt)
+    .eq("group_id", args.groupId)
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit)
+
+  if (error && (error.code === "42703" || /updated_at/i.test(error.message ?? ""))) {
+    const legacy = await supabase
+      .from("group_posts")
+      .select(selectLegacy)
+      .eq("group_id", args.groupId)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit)
+    postRows = legacy.data as typeof postRows
+    error = legacy.error
+  }
+
+  if (error || !postRows) return { posts: [], hasMore: false }
+
+  const hasMore = postRows.length > limit
+  const posts = postRows
+    .slice(0, limit)
+    .map((p) => mapGroupPostRow(p as unknown as Record<string, unknown>))
+  return { posts, hasMore }
+}
+
+export async function listPendingGroupInvitesForUser(
+  userId: string,
+): Promise<GroupInviteItem[]> {
+  if (!userId) return []
+  const supabase = await createServerSupabase()
+  if (!supabase) return []
+
+  const { data, error } = await supabase
+    .from("group_invites")
+    .select(
+      `id, group_id, invited_user_id, inviter_id, status, created_at, groups!group_invites_group_id_fkey (slug, name, visibility, accent_color), ${INVITED_USER_EMBED}, ${INVITER_USER_EMBED}`,
+    )
+    .eq("invited_user_id", userId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(25)
+
+  if (error || !data) return []
+
+  return data.map((row) => {
+    const gpRaw = Array.isArray(row.groups) ? row.groups[0] : row.groups
+    const gp = gpRaw && typeof gpRaw === "object" ? (gpRaw as Record<string, unknown>) : null
+    return {
+      id: row.id as string,
+      groupId: row.group_id as string,
+      groupSlug: gp && typeof gp.slug === "string" ? gp.slug : null,
+      groupName: gp && typeof gp.name === "string" ? gp.name : null,
+      groupVisibility:
+        gp && typeof gp.visibility === "string" ? (gp.visibility as GroupVisibility) : null,
+      groupAccent: gp && typeof gp.accent_color === "string" ? gp.accent_color : null,
+      status: (row.status as GroupInviteItem["status"]) ?? "pending",
+      createdAt: row.created_at as string,
+      invitedUser: toProfileSummary(
+        row.invited_user_id as string,
+        row.invited_user as ProfileEmbedRow | ProfileEmbedRow[] | null,
+      ),
+      inviter: toProfileSummary(
+        row.inviter_id as string,
+        row.inviter as ProfileEmbedRow | ProfileEmbedRow[] | null,
+      ),
+    }
+  })
+}
+
 export async function getGroupBySlug(
   slug: string,
   viewerId?: string | null,
@@ -250,12 +403,24 @@ export async function getGroupBySlug(
   group: GroupSummary | null
   members: GroupMemberItem[]
   posts: GroupPostItem[]
+  hasMorePosts: boolean
   challenges: ChallengeSummary[]
+  pendingInvites: GroupInviteItem[]
+  viewerPendingInvite: GroupInviteItem | null
   migrationRequired: boolean
 }> {
   const supabase = await getReaderSupabase(viewerId)
   if (!supabase) {
-    return { group: null, members: [], posts: [], challenges: [], migrationRequired: false }
+    return {
+      group: null,
+      members: [],
+      posts: [],
+      hasMorePosts: false,
+      challenges: [],
+      pendingInvites: [],
+      viewerPendingInvite: null,
+      migrationRequired: false,
+    }
   }
 
   const { data: row, error } = await supabase
@@ -268,32 +433,57 @@ export async function getGroupBySlug(
 
   if (error) {
     if (migrationMissing(error.code, error.message)) {
-      return { group: null, members: [], posts: [], challenges: [], migrationRequired: true }
+      return {
+        group: null,
+        members: [],
+        posts: [],
+        hasMorePosts: false,
+        challenges: [],
+        pendingInvites: [],
+        viewerPendingInvite: null,
+        migrationRequired: true,
+      }
     }
-    return { group: null, members: [], posts: [], challenges: [], migrationRequired: false }
+    return {
+      group: null,
+      members: [],
+      posts: [],
+      hasMorePosts: false,
+      challenges: [],
+      pendingInvites: [],
+      viewerPendingInvite: null,
+      migrationRequired: false,
+    }
   }
   if (!row) {
-    return { group: null, members: [], posts: [], challenges: [], migrationRequired: false }
+    return {
+      group: null,
+      members: [],
+      posts: [],
+      hasMorePosts: false,
+      challenges: [],
+      pendingInvites: [],
+      viewerPendingInvite: null,
+      migrationRequired: false,
+    }
   }
 
   const groupId = row.id as string
-  const [{ data: memberRows }, { data: postRows }, groupChallenges] = await Promise.all([
-    supabase
-      .from("group_members")
-      .select(`user_id, role, joined_at, ${MEMBER_PROFILE_EMBED}`)
-      .eq("group_id", groupId)
-      .order("joined_at", { ascending: true })
-      .limit(100),
-    supabase
-      .from("group_posts")
-      .select(
-        `id, group_id, user_id, creation_id, body, created_at, ${POST_AUTHOR_EMBED}, creations!group_posts_creation_id_fkey (${CARD_COLUMNS}, profiles!creations_user_id_fkey (username, display_name, avatar_url, avatar_config))`,
-      )
-      .eq("group_id", groupId)
-      .order("created_at", { ascending: false })
-      .limit(40),
-    listChallenges({ groupId, status: "all", viewerId }),
-  ])
+  const [{ data: memberRows }, postsPage, { count: postTotalCount }, groupChallenges] =
+    await Promise.all([
+      supabase
+        .from("group_members")
+        .select(`user_id, role, joined_at, ${MEMBER_PROFILE_EMBED}`)
+        .eq("group_id", groupId)
+        .order("joined_at", { ascending: true })
+        .limit(100),
+      listGroupPostsPage({ groupId, offset: 0, limit: GROUP_POSTS_PAGE_SIZE, viewerId }),
+      supabase
+        .from("group_posts")
+        .select("id", { count: "exact", head: true })
+        .eq("group_id", groupId),
+      listChallenges({ groupId, status: "all", viewerId }),
+    ])
 
   const members: GroupMemberItem[] = (memberRows ?? []).map((m) => ({
     userId: m.user_id as string,
@@ -306,31 +496,82 @@ export async function getGroupBySlug(
   }))
 
   const viewerMember = viewerId ? members.find((m) => m.userId === viewerId) : null
+  const isManager = Boolean(
+    viewerId &&
+      ((row.owner_id as string) === viewerId ||
+        viewerMember?.role === "owner" ||
+        viewerMember?.role === "moderator"),
+  )
 
-  const posts: GroupPostItem[] = (postRows ?? []).map((p) => {
-    const rawCreation = Array.isArray(p.creations) ? p.creations[0] : p.creations
-    let creation: CreationCard | null = null
-    if (rawCreation && typeof rawCreation === "object") {
-      const card = cardFromRow(rawCreation as Record<string, unknown>)
-      if (card.status === "published" && !card.archived_at) {
-        creation = {
-          ...card,
-          cover_url: card.type === "pixel" ? card.cover_url || pixelCoverUrl(card.id) : card.cover_url,
+  let pendingInvites: GroupInviteItem[] = []
+  let viewerPendingInvite: GroupInviteItem | null = null
+
+  if (viewerId) {
+    const server = await createServerSupabase()
+    if (server) {
+      if (isManager) {
+        const { data: invRows } = await server
+          .from("group_invites")
+          .select(
+            `id, group_id, invited_user_id, inviter_id, status, created_at, ${INVITED_USER_EMBED}, ${INVITER_USER_EMBED}`,
+          )
+          .eq("group_id", groupId)
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+          .limit(30)
+
+        pendingInvites = (invRows ?? []).map((inv) => ({
+          id: inv.id as string,
+          groupId: inv.group_id as string,
+          groupSlug: row.slug as string,
+          groupName: row.name as string,
+          groupVisibility: (row.visibility as GroupVisibility) ?? "public",
+          groupAccent: (row.accent_color as string) || "#ff4f00",
+          status: "pending",
+          createdAt: inv.created_at as string,
+          invitedUser: toProfileSummary(
+            inv.invited_user_id as string,
+            inv.invited_user as ProfileEmbedRow | ProfileEmbedRow[] | null,
+          ),
+          inviter: toProfileSummary(
+            inv.inviter_id as string,
+            inv.inviter as ProfileEmbedRow | ProfileEmbedRow[] | null,
+          ),
+        }))
+      } else if (!viewerMember) {
+        const { data: ownInv } = await server
+          .from("group_invites")
+          .select(
+            `id, group_id, invited_user_id, inviter_id, status, created_at, ${INVITED_USER_EMBED}, ${INVITER_USER_EMBED}`,
+          )
+          .eq("group_id", groupId)
+          .eq("invited_user_id", viewerId)
+          .eq("status", "pending")
+          .maybeSingle()
+
+        if (ownInv) {
+          viewerPendingInvite = {
+            id: ownInv.id as string,
+            groupId: ownInv.group_id as string,
+            groupSlug: row.slug as string,
+            groupName: row.name as string,
+            groupVisibility: (row.visibility as GroupVisibility) ?? "public",
+            groupAccent: (row.accent_color as string) || "#ff4f00",
+            status: "pending",
+            createdAt: ownInv.created_at as string,
+            invitedUser: toProfileSummary(
+              ownInv.invited_user_id as string,
+              ownInv.invited_user as ProfileEmbedRow | ProfileEmbedRow[] | null,
+            ),
+            inviter: toProfileSummary(
+              ownInv.inviter_id as string,
+              ownInv.inviter as ProfileEmbedRow | ProfileEmbedRow[] | null,
+            ),
+          }
         }
       }
     }
-    return {
-      id: p.id as string,
-      groupId: p.group_id as string,
-      body: p.body as string,
-      createdAt: p.created_at as string,
-      author: toProfileSummary(
-        p.user_id as string,
-        p.profiles as ProfileEmbedRow | ProfileEmbedRow[] | null,
-      ),
-      creation,
-    }
-  })
+  }
 
   const group: GroupSummary = {
     id: groupId,
@@ -344,7 +585,7 @@ export async function getGroupBySlug(
     ownerId: row.owner_id as string,
     createdAt: row.created_at as string,
     memberCount: members.length,
-    postCount: posts.length,
+    postCount: postTotalCount ?? postsPage.posts.length,
     viewerRole: viewerMember?.role ?? null,
     owner: toProfileSummary(
       row.owner_id as string,
@@ -355,8 +596,11 @@ export async function getGroupBySlug(
   return {
     group,
     members,
-    posts,
+    posts: postsPage.posts,
+    hasMorePosts: postsPage.hasMore,
     challenges: groupChallenges.items,
+    pendingInvites,
+    viewerPendingInvite,
     migrationRequired: false,
   }
 }
@@ -365,6 +609,7 @@ export async function listChallenges(args: {
   status?: "active" | "ended" | "all"
   groupId?: string | null
   viewerId?: string | null
+  limit?: number
 }): Promise<{
   items: ChallengeSummary[]
   failed: boolean
@@ -377,6 +622,7 @@ export async function listChallenges(args: {
 
   const filterStatus = args.status ?? "active"
   const nowIso = new Date(serverNowMs).toISOString()
+  const limit = Math.max(1, Math.min(48, args.limit ?? 48))
 
   let query = supabase
     .from("challenges")
@@ -385,7 +631,7 @@ export async function listChallenges(args: {
     )
     .in("status", ["active", "ended"])
     .order("ends_at", { ascending: filterStatus === "active" })
-    .limit(48)
+    .limit(limit)
 
   if (args.groupId) {
     query = query.eq("group_id", args.groupId)
@@ -411,13 +657,25 @@ export async function listChallenges(args: {
   const previewCovers = new Map<string, Array<{ id: string; title: string; coverUrl: string }>>()
 
   if (challengeIds.length > 0) {
-    const { data: entryRows } = await supabase
-      .from("challenge_entries")
-      .select(
-        "challenge_id, creation_id, created_at, creations!challenge_entries_creation_id_fkey (id, title, type, status, cover_url, archived_at)",
-      )
-      .in("challenge_id", challengeIds)
-      .order("created_at", { ascending: false })
+    const [{ data: statsRows, error: statsError }, { data: entryRows }] = await Promise.all([
+      supabase.rpc("list_challenge_stats", { p_challenge_ids: challengeIds }),
+      supabase
+        .from("challenge_entries")
+        .select(
+          "challenge_id, creation_id, created_at, creations!challenge_entries_creation_id_fkey (id, title, type, status, cover_url, archived_at)",
+        )
+        .in("challenge_id", challengeIds)
+        .order("created_at", { ascending: false })
+        .limit(Math.min(160, challengeIds.length * 6)),
+    ])
+
+    const hasSqlStats = !statsError && Array.isArray(statsRows)
+    if (hasSqlStats) {
+      for (const s of statsRows as Array<Record<string, unknown>>) {
+        const cid = String(s.challenge_id ?? "")
+        if (cid) entryCounts.set(cid, typeof s.entry_count === "number" ? s.entry_count : 0)
+      }
+    }
 
     for (const entry of entryRows ?? []) {
       const chId = entry.challenge_id as string
@@ -426,7 +684,9 @@ export async function listChallenges(args: {
       const c = creationRaw as Record<string, unknown>
       if (c.status !== "published" || c.archived_at) continue
 
-      entryCounts.set(chId, (entryCounts.get(chId) ?? 0) + 1)
+      if (!hasSqlStats) {
+        entryCounts.set(chId, (entryCounts.get(chId) ?? 0) + 1)
+      }
       const list = previewCovers.get(chId) ?? []
       if (list.length < 4 && c.type === "pixel") {
         const cid = c.id as string

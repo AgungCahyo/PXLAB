@@ -4,13 +4,14 @@ import { notFound } from "next/navigation"
 import { cache, Suspense } from "react"
 import { PixelCatDecoration } from "@/components/brand/PixelCatDecoration"
 import { FollowButton } from "@/components/community/FollowButton"
+import { ProfileFollowStatsButtons } from "@/components/community/ProfileFollowDialog"
 import { ProfileAvatar } from "@/components/profiles/ProfileAvatar"
 import { ExternalLink, Grid2x22, MapPin } from "pixelarticons/react"
 import { ProfileGridSkeleton, Skeleton } from "@/components/social/Skeleton"
 import { SocialEmptyState } from "@/components/social/SocialEmptyState"
 import { socialButtonClass } from "@/components/social/socialButton"
 import { WorkTile } from "@/components/social/WorkTile"
-import { isFollowing } from "@/features/community/follows"
+import { getProfileFollowStats, isFollowing } from "@/features/community/follows"
 import { countPublishedCreationsByUser, listPublishedCreationsByUser } from "@/features/creations/queries"
 import { getCurrentProfile, getProfileByUsername } from "@/lib/auth/session"
 import { copy } from "../../../../../lib/copy"
@@ -70,8 +71,10 @@ export default async function PublicProfilePage({
   const me = await getCurrentProfile()
   const ownProfile = me?.id === profile.id
   const joined = formatMonthYear(profile.created_at, lang)
-  const following =
-    me && !ownProfile ? await isFollowing(me.id, profile.id) : false
+  const [following, followStats] = await Promise.all([
+    me && !ownProfile ? isFollowing(me.id, profile.id) : Promise.resolve(false),
+    getProfileFollowStats(profile.id),
+  ])
   const profilePath = href(lang, `/u/${profile.username}`)
 
   return (
@@ -118,6 +121,14 @@ export default async function PublicProfilePage({
                 </span>
                 <span>{copy.profileWorksCount[lang].replace("{count}", "").replace(/\s+/g, " ").trim()}</span>
               </li>
+              <ProfileFollowStatsButtons
+                lang={lang}
+                profileId={profile.id}
+                profileUsername={profile.username}
+                followerCount={followStats.followerCount}
+                followingCount={followStats.followingCount}
+                viewerId={me?.id ?? null}
+              />
               {joined ? (
                 <li>
                   {copy.memberSince[lang]} {joined}

@@ -1159,6 +1159,32 @@ export const copy = {
     id: "Hapus catatan?",
     en: "Delete note?",
   } satisfies Bi,
+  conversationHide: { id: "Sembunyikan", en: "Hide" } satisfies Bi,
+  conversationHiding: { id: "Menyembunyikan…", en: "Hiding…" } satisfies Bi,
+  conversationHideConfirm: {
+    id: "Sembunyikan catatan ini?",
+    en: "Hide this note?",
+  } satisfies Bi,
+  createForChallengeTitle: {
+    id: "Membuat karya untuk tantangan: {title}",
+    en: "Creating for challenge: {title}",
+  } satisfies Bi,
+  createForGroupTitle: {
+    id: "Membuat karya untuk grup: {name}",
+    en: "Creating for group: {name}",
+  } satisfies Bi,
+  createRecommendedSize: {
+    id: "Rekomendasi kanvas dipilih otomatis: {size}",
+    en: "Recommended canvas pre-selected: {size}",
+  } satisfies Bi,
+  createSubmitToChallengeCta: {
+    id: "Kirim ke tantangan {title}",
+    en: "Submit to {title}",
+  } satisfies Bi,
+  createShareToGroupCta: {
+    id: "Bagikan ke grup {name}",
+    en: "Share to {name}",
+  } satisfies Bi,
   report: { id: "Laporkan", en: "Report" } satisfies Bi,
   reportTitle: { id: "Laporkan konten", en: "Report content" } satisfies Bi,
   reportReason: { id: "Alasan", en: "Reason" } satisfies Bi,

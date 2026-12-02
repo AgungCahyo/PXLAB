@@ -26,11 +26,13 @@ import {
   deleteCommentAction,
   editCommentAction,
   loadEarlierConversationAction,
+  moderateCreationCommentAction,
   toggleAppreciationAction,
   type CommunityActionState,
   type PostedComment,
 } from "@/features/community/actions"
 import { forkCreationAction, type CreationActionState } from "@/features/creations/actions"
+import { canModerateCreationComment } from "@/lib/auth/permissions"
 import type { ConversationNote, ConversationRoot } from "@/lib/conversation"
 import { isCommentEdited, mergeConversation } from "@/lib/conversation"
 import { copy } from "../../lib/copy"
@@ -61,6 +63,7 @@ function SocButton({
 export function CreationCommunity({
   lang,
   creationId,
+  creationOwnerId,
   source,
   roots,
   total,
@@ -72,6 +75,7 @@ export function CreationCommunity({
 }: {
   lang: Lang
   creationId: string
+  creationOwnerId?: string
   /** Kept for call-site compatibility; engagement renders outside this section. */
   title?: string
   source: { id: string; title: string; authorUsername?: string } | null
@@ -262,6 +266,7 @@ export function CreationCommunity({
                 lang={lang}
                 note={root}
                 member={member}
+                creationOwnerId={creationOwnerId}
                 canReply={Boolean(member) && !sendStatus[root.id]}
                 sendStatus={sendStatus[root.id]}
                 onReply={() => setReplyingTo(root.id)}
@@ -289,6 +294,7 @@ export function CreationCommunity({
                       lang={lang}
                       note={reply}
                       member={member}
+                      creationOwnerId={creationOwnerId}
                       canReply={false}
                       sendStatus={sendStatus[reply.id]}
                       onRetry={() => void retryFailed(reply.id)}
@@ -386,6 +392,7 @@ function ConversationNoteRow({
   lang,
   note,
   member,
+  creationOwnerId,
   canReply,
   sendStatus,
   onReply,
@@ -397,6 +404,7 @@ function ConversationNoteRow({
   lang: Lang
   note: ConversationNote
   member: CommunityMember | null
+  creationOwnerId?: string
   canReply: boolean
   sendStatus?: "sending" | "failed"
   onReply?: () => void
@@ -409,6 +417,17 @@ function ConversationNoteRow({
   const [editDraft, setEditDraft] = useState<string | null>(null)
   const pendingLocal = Boolean(sendStatus)
   const own = Boolean(member && member.id === note.user_id) && !pendingLocal
+  const canOwnerHide = Boolean(
+    !own &&
+      !pendingLocal &&
+      creationOwnerId &&
+      member &&
+      canModerateCreationComment({
+        sessionUserId: member.id,
+        creationOwnerId,
+        commentAuthorId: note.user_id,
+      }),
+  )
   const edited = !pendingLocal && isCommentEdited(note.created_at, note.updated_at)
 
   return (
@@ -478,6 +497,7 @@ function ConversationNoteRow({
             </SocButton>
           ) : null}
           {own ? <DeleteComment lang={lang} id={note.id} onDeleted={onDeleted} /> : null}
+          {canOwnerHide ? <HideCommentByOwner lang={lang} id={note.id} onHidden={onDeleted} /> : null}
           {member && !pendingLocal ? (
             <ReportButton lang={lang} targetType="comment" targetId={note.id} isMember />
           ) : null}
@@ -1077,3 +1097,57 @@ function DeleteComment({
     </form>
   )
 }
+
+function HideCommentByOwner({
+  lang,
+  id,
+  onHidden,
+}: {
+  lang: Lang
+  id: string
+  onHidden: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState<CommunityActionState>(null)
+  const [pending, setPending] = useState(false)
+
+  if (!confirming) {
+    return (
+      <SocButton type="button" onClick={() => setConfirming(true)}>
+        {copy.conversationHide[lang]}
+      </SocButton>
+    )
+  }
+
+  async function submit(formData: FormData) {
+    setPending(true)
+    setError(null)
+    const result = await moderateCreationCommentAction(null, formData)
+    setPending(false)
+    if (result && "ok" in result) {
+      onHidden()
+      return
+    }
+    setError(result && "error" in result ? result : { error: "invalid_input" })
+  }
+
+  return (
+    <form action={submit} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="status" value="hidden" />
+      {error && "error" in error ? (
+        <Alert tone="error" flat>
+          {copy.errors[error.error][lang]}
+        </Alert>
+      ) : null}
+      <span className="text-[13px] text-muted">{copy.conversationHideConfirm[lang]}</span>
+      <SocButton type="submit" variant="solid" disabled={pending} aria-busy={pending || undefined}>
+        {pending ? copy.conversationHiding[lang] : copy.conversationHide[lang]}
+      </SocButton>
+      <SocButton type="button" onClick={() => setConfirming(false)}>
+        {copy.createCancel[lang]}
+      </SocButton>
+    </form>
+  )
+}
+

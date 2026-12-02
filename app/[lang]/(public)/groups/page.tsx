@@ -2,7 +2,10 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
 import { GroupDirectory } from "@/components/communities/GroupDirectory"
-import { listGroups } from "@/features/communities/queries"
+import {
+  listGroups,
+  listPendingGroupInvitesForUser,
+} from "@/features/communities/queries"
 import { getCurrentProfile } from "@/lib/auth/session"
 import { socialCopy } from "@/lib/copy-social"
 import { isLang } from "@/lib/i18n"
@@ -42,16 +45,20 @@ export default async function GroupsPage({
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : ""
 
   const viewer = await getCurrentProfile()
-  const result = await listGroups({
-    tab,
-    q,
-    viewerId: viewer?.id ?? null,
-  })
+  const [result, pendingInvites] = await Promise.all([
+    listGroups({
+      tab,
+      q,
+      viewerId: viewer?.id ?? null,
+    }),
+    viewer ? listPendingGroupInvitesForUser(viewer.id) : Promise.resolve([]),
+  ])
 
   return (
     <GroupDirectory
       lang={lang}
       groups={result.items}
+      pendingInvites={pendingInvites}
       tab={tab}
       query={q}
       memberId={viewer?.id ?? null}

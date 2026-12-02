@@ -7,6 +7,7 @@ import {
   canCommentOnCreation,
   canDeleteComment,
   canEditComment,
+  canModerateCreationComment,
   canReactToCreation,
   canReportTarget,
 } from "@/lib/auth/permissions"
@@ -33,7 +34,11 @@ import {
   toggleReactionSchema,
 } from "@/lib/validations/community"
 import { getPublishedCreation } from "@/features/creations/queries"
-import { countOwnFollowsSince } from "@/features/community/follows"
+import {
+  countOwnFollowsSince,
+  listProfileFollows,
+  type ProfileFollowEntry,
+} from "@/features/community/follows"
 import {
   countCommentsOnCreation,
   countOwnCommentsSince,
@@ -539,3 +544,76 @@ export async function unfollowCreatorAction(
 ): Promise<CommunityActionState> {
   return mutateFollowState(formData, false)
 }
+
+export async function moderateCreationCommentAction(
+  _prev: CommunityActionState,
+  formData: FormData,
+): Promise<CommunityActionState> {
+  const parsedId = commentIdSchema.safeParse(formData.get("id"))
+  const rawStatus = String(formData.get("status") ?? "hidden")
+  if (!parsedId.success || (rawStatus !== "hidden" && rawStatus !== "published")) {
+    return { error: "invalid_input" }
+  }
+
+  const profile = await getCurrentProfile()
+  if (!profile) return { error: "not_authenticated" }
+
+  const comment = await getPublishedComment(parsedId.data)
+  if (!comment) return { error: "not_found" }
+
+  const creation = await getPublishedCreation(comment.creation_id as string)
+  if (!creation) return { error: "not_found" }
+
+  if (
+    !canModerateCreationComment({
+      sessionUserId: profile.id,
+      creationOwnerId: creation.user_id,
+      commentAuthorId: comment.user_id as string,
+      isAdmin: profile.role === "admin",
+    })
+  ) {
+    return { error: "forbidden" }
+  }
+
+  const supabase = await createServerSupabase()
+  if (!supabase) return { error: "not_configured" }
+
+  const { data, error } = await supabase.rpc("owner_set_comment_status", {
+    p_comment_id: parsedId.data,
+    p_status: rawStatus,
+  })
+  if (error || !data || typeof data !== "object") {
+    return { error: "invalid_input" }
+  }
+
+  const res = data as { ok?: boolean; error?: string }
+  if (res.error) {
+    if (res.error === "not_authenticated") return { error: "not_authenticated" }
+    if (res.error === "forbidden") return { error: "forbidden" }
+    if (res.error === "not_found") return { error: "not_found" }
+    return { error: "invalid_input" }
+  }
+
+  revalidateCreation(creation.id)
+  return { ok: true }
+}
+
+export async function loadProfileFollowsAction(args: {
+  profileId: string
+  kind: "followers" | "following"
+  offset?: number
+}): Promise<{ items: ProfileFollowEntry[]; hasMore: boolean }> {
+  const parsed = commentIdSchema.safeParse(args.profileId)
+  if (!parsed.success || (args.kind !== "followers" && args.kind !== "following")) {
+    return { items: [], hasMore: false }
+  }
+  const viewerId = await getSessionUserId()
+  return listProfileFollows({
+    profileId: parsed.data,
+    kind: args.kind,
+    viewerId,
+    offset: args.offset ?? 0,
+    limit: 30,
+  })
+}
+

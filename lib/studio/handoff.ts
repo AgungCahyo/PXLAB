@@ -11,15 +11,25 @@ export type StudioIdentity = {
   role: "member" | "admin"
 }
 
+export type StudioHandoffContext = {
+  challengeSlug?: string | null
+  groupSlug?: string | null
+  canvasPreset?: string | null
+  palette?: string[] | null
+  themeTag?: string | null
+  returnTo?: string | null
+}
+
 export type StudioHandoffPayload = {
   v: 1
   exp: number
   nonce: string
   user: StudioIdentity
   accessToken: string
-  refreshToken: string
+  refreshToken?: string
   expiresAt: number
   epoch: number
+  context?: StudioHandoffContext | null
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -82,8 +92,8 @@ export async function openStudioHandoff(code: string): Promise<StudioHandoffPayl
     if (typeof payload.epoch !== "number" || payload.epoch < 0 || !Number.isInteger(payload.epoch)) return null
     if (!payload.user || typeof payload.user.id !== "string" || payload.user.id.length < 1) return null
     if (payload.user.role !== "member" && payload.user.role !== "admin") return null
-    if (typeof payload.accessToken !== "string" || typeof payload.refreshToken !== "string") return null
-    if (payload.accessToken.length < 1 || payload.refreshToken.length < 1) return null
+    if (typeof payload.accessToken !== "string" || payload.accessToken.length < 1) return null
+    if (payload.refreshToken !== undefined && typeof payload.refreshToken !== "string") return null
     if (typeof payload.expiresAt !== "number") return null
     if (usedNonces.has(payload.nonce)) return null
     usedNonces.add(payload.nonce)

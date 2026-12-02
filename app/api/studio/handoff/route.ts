@@ -2,13 +2,18 @@ import { NextResponse } from "next/server"
 import { getCurrentAuthUser, getCurrentProfile, needsOnboarding } from "@/lib/auth/session"
 import { href, isLang, type Lang } from "@/lib/i18n"
 import { loginHref, welcomeHref } from "@/lib/paths"
+import { isCreationCategory } from "@/lib/site"
 import {
   handoffDocument,
   handoffErrorDocument,
+  isStudioContextSlug,
   isStudioRemixId,
+  isStudioThemeTag,
+  sanitizeStudioPalette,
+  sanitizeStudioReturnTo,
   type HandoffErrorCode,
 } from "@/lib/studio/bridge"
-import { sealStudioHandoff } from "@/lib/studio/handoff"
+import { sealStudioHandoff, type StudioHandoffContext } from "@/lib/studio/handoff"
 import { rememberHandoff } from "@/lib/studio/handoff-store"
 import { isStudioOrigin, PRIVATE_RESPONSE_HEADERS, studioOrigins } from "@/lib/studio/origins"
 import { isStudioProjectId } from "@/lib/studio/publish"
@@ -54,6 +59,18 @@ export async function GET(request: Request) {
   const projectId = rawProject && isStudioProjectId(rawProject) ? rawProject : null
   const rawRemix = url.searchParams.get("remix_from")?.trim() ?? ""
   const remixFrom = rawRemix && isStudioRemixId(rawRemix) ? rawRemix.toLowerCase() : null
+  const rawChallenge = url.searchParams.get("challenge")?.trim().toLowerCase() ?? ""
+  const challengeSlug = rawChallenge && isStudioContextSlug(rawChallenge) ? rawChallenge : null
+  const rawGroup = url.searchParams.get("group")?.trim().toLowerCase() ?? ""
+  const groupSlug = rawGroup && isStudioContextSlug(rawGroup) ? rawGroup : null
+  const rawCanvas = url.searchParams.get("canvas")?.trim().toLowerCase() ?? ""
+  let canvasPreset = rawCanvas && isCreationCategory(rawCanvas) ? rawCanvas : null
+  const rawPalette = url.searchParams.get("palette")?.trim() ?? ""
+  let palette = rawPalette ? sanitizeStudioPalette(rawPalette.split(/[\s,;]+/)) : []
+  const rawTheme = url.searchParams.get("theme")?.trim().toLowerCase() ?? ""
+  let themeTag = rawTheme && isStudioThemeTag(rawTheme) ? rawTheme : null
+  let returnTo = sanitizeStudioReturnTo(url.searchParams.get("return_to"))
+
   const rawOrigin = url.searchParams.get("origin")?.trim() ?? null
   const targetOrigin = isStudioOrigin(rawOrigin) ? rawOrigin : studioOrigins()[0]
 
@@ -61,6 +78,12 @@ export async function GET(request: Request) {
   forward.set("lang", lang)
   if (projectId) forward.set("project", projectId)
   if (remixFrom) forward.set("remix_from", remixFrom)
+  if (challengeSlug) forward.set("challenge", challengeSlug)
+  if (groupSlug) forward.set("group", groupSlug)
+  if (canvasPreset) forward.set("canvas", canvasPreset)
+  if (palette.length > 0) forward.set("palette", palette.join(","))
+  if (themeTag) forward.set("theme", themeTag)
+  if (returnTo) forward.set("return_to", returnTo)
   if (isStudioOrigin(rawOrigin)) forward.set("origin", rawOrigin)
   const returnPath = `/api/studio/handoff?${forward.toString()}`
 
@@ -79,7 +102,7 @@ export async function GET(request: Request) {
 
   const supabase = await createServerSupabase()
   const session = supabase ? (await supabase.auth.getSession()).data.session : null
-  if (!supabase || !session || session.user.id !== user.id || !session.refresh_token) {
+  if (!supabase || !session || session.user.id !== user.id) {
     return handoffFailure(
       request,
       lang,
@@ -88,6 +111,44 @@ export async function GET(request: Request) {
       loginHref(lang, returnPath),
     )
   }
+
+  // Enrich challenge / group context directly on server when slugs are specified
+  if (challengeSlug && (!canvasPreset || palette.length === 0 || !themeTag || !returnTo)) {
+    const { data: challengeRow } = await supabase
+      .from("challenges")
+      .select("slug, canvas_preset, palette_constraint, theme_tag")
+      .eq("slug", challengeSlug)
+      .maybeSingle()
+    if (challengeRow) {
+      if (!canvasPreset && typeof challengeRow.canvas_preset === "string" && isCreationCategory(challengeRow.canvas_preset)) {
+        canvasPreset = challengeRow.canvas_preset
+      }
+      if (palette.length === 0 && Array.isArray(challengeRow.palette_constraint)) {
+        palette = sanitizeStudioPalette(challengeRow.palette_constraint.map(String))
+      }
+      if (!themeTag && typeof challengeRow.theme_tag === "string" && isStudioThemeTag(challengeRow.theme_tag)) {
+        themeTag = challengeRow.theme_tag
+      }
+      if (!returnTo) {
+        returnTo = href(lang, `/challenges/${challengeRow.slug as string}`)
+      }
+    }
+  }
+  if (groupSlug && !returnTo) {
+    returnTo = href(lang, `/groups/${groupSlug}`)
+  }
+
+  const context: StudioHandoffContext | null =
+    challengeSlug || groupSlug || canvasPreset || palette.length > 0 || themeTag || returnTo
+      ? {
+          ...(challengeSlug ? { challengeSlug } : {}),
+          ...(groupSlug ? { groupSlug } : {}),
+          ...(canvasPreset ? { canvasPreset } : {}),
+          ...(palette.length > 0 ? { palette } : {}),
+          ...(themeTag ? { themeTag } : {}),
+          ...(returnTo ? { returnTo } : {}),
+        }
+      : null
 
   const epochRow = await supabase
     .from("studio_session_epoch")
@@ -110,8 +171,9 @@ export async function GET(request: Request) {
       role: profile.role,
     },
     accessToken: session.access_token,
-    refreshToken: session.refresh_token,
+    refreshToken: session.refresh_token || undefined,
     expiresAt: (session.expires_at ?? 0) * 1000,
+    context,
   })
   if (!sealed) {
     return handoffFailure(
@@ -142,7 +204,18 @@ export async function GET(request: Request) {
     rememberHandoff(nonce, sealed, exp)
   }
 
-  const html = targetOrigin ? handoffDocument(targetOrigin, nonce, { projectId, remixFrom }) : null
+  const html = targetOrigin
+    ? handoffDocument(targetOrigin, nonce, {
+        projectId,
+        remixFrom,
+        challengeSlug,
+        groupSlug,
+        canvasPreset,
+        palette,
+        themeTag,
+        returnTo,
+      })
+    : null
   if (!html) {
     return handoffFailure(
       request,

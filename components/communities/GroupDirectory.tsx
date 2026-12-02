@@ -3,17 +3,20 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useActionState, useEffect, useState } from "react"
+import { Mail } from "lucide-react"
 import { Lock, Plus, Search, Users } from "pixelarticons/react"
 import { CreateGroupDialog } from "@/components/communities/CreateGroupDialog"
+import { formatCommunityActionError } from "@/components/communities/CommunityErrors"
 import { ProfileAvatar } from "@/components/profiles/ProfileAvatar"
 import { SocialEmptyState } from "@/components/social/SocialEmptyState"
 import { socialButtonClass } from "@/components/social/socialButton"
 import { Alert } from "@/components/ui/Alert"
 import {
   joinGroupAction,
+  respondGroupInviteAction,
   type CommunityModuleActionState,
 } from "@/features/communities/actions"
-import type { GroupSummary } from "@/features/communities/queries"
+import type { GroupInviteItem, GroupSummary } from "@/features/communities/queries"
 import { creationCategoryLabels } from "@/lib/copy"
 import { socialCopy } from "@/lib/copy-social"
 import { href, type Lang } from "@/lib/i18n"
@@ -23,6 +26,7 @@ import { cn } from "@/lib/utils"
 type Props = {
   lang: Lang
   groups: GroupSummary[]
+  pendingInvites?: GroupInviteItem[]
   tab: "discover" | "joined"
   query: string
   memberId: string | null
@@ -30,14 +34,110 @@ type Props = {
   migrationRequired: boolean
 }
 
+function PendingInviteBanner({
+  lang,
+  invites,
+}: {
+  lang: Lang
+  invites: GroupInviteItem[]
+}) {
+  const router = useRouter()
+  const t = socialCopy.groups
+  const [state, action, pending] = useActionState<CommunityModuleActionState, FormData>(
+    respondGroupInviteAction,
+    null,
+  )
+
+  useEffect(() => {
+    if (state && "ok" in state && state.ok) {
+      if (state.decision === "accepted" && state.slug) {
+        router.push(href(lang, `/groups/${state.slug}`))
+      } else {
+        router.refresh()
+      }
+    }
+  }, [state, lang, router])
+
+  if (invites.length === 0) return null
+
+  return (
+    <section
+      aria-label={t.pendingInvitesTitle[lang]}
+      className="mt-6 border border-line bg-card p-4"
+    >
+      <div className="flex items-center gap-2">
+        <Mail className="h-4 w-4 text-[#ff4f00]" aria-hidden />
+        <h2 className="text-[14px] font-semibold text-fg">{t.pendingInvitesTitle[lang]}</h2>
+      </div>
+      {state && "error" in state ? (
+        <Alert tone="error" flat className="mt-3">
+          {formatCommunityActionError(state.error, lang, "group")}
+        </Alert>
+      ) : null}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {invites.map((inv) => (
+          <div
+            key={inv.id}
+            className="flex flex-wrap items-center justify-between gap-3 border border-line bg-soft p-3"
+          >
+            <div className="min-w-0 flex-1">
+              {inv.groupSlug ? (
+                <Link
+                  href={href(lang, `/groups/${inv.groupSlug}`)}
+                  className="block truncate text-[14px] font-semibold text-fg hover:text-[#ff4f00]"
+                >
+                  {inv.groupName || inv.groupSlug}
+                </Link>
+              ) : (
+                <p className="truncate text-[14px] font-semibold text-fg">
+                  {inv.groupName ?? "Group"}
+                </p>
+              )}
+              <p className="text-[12px] text-muted">
+                {t.invitedByLabel[lang].replace("{username}", inv.inviter.username)}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <form action={action}>
+                <input type="hidden" name="inviteId" value={inv.id} />
+                <input type="hidden" name="decision" value="accepted" />
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className={socialButtonClass({ variant: "brand", size: "sm" })}
+                >
+                  {t.acceptInvite[lang]}
+                </button>
+              </form>
+              <form action={action}>
+                <input type="hidden" name="inviteId" value={inv.id} />
+                <input type="hidden" name="decision" value="declined" />
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className={socialButtonClass({ variant: "soft", size: "sm" })}
+                >
+                  {t.declineInvite[lang]}
+                </button>
+              </form>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function JoinButton({
   lang,
   group,
   memberId,
+  onError,
 }: {
   lang: Lang
   group: GroupSummary
   memberId: string | null
+  onError: (msg: string | null) => void
 }) {
   const router = useRouter()
   const t = socialCopy.groups
@@ -48,9 +148,12 @@ function JoinButton({
 
   useEffect(() => {
     if (state && "ok" in state && state.ok) {
+      onError(null)
       router.refresh()
+    } else if (state && "error" in state) {
+      onError(formatCommunityActionError(state.error, lang, "group"))
     }
-  }, [state, router])
+  }, [state, lang, onError, router])
 
   if (group.viewerRole) {
     return (
@@ -100,6 +203,7 @@ function JoinButton({
 export function GroupDirectory({
   lang,
   groups,
+  pendingInvites = [],
   tab,
   query,
   memberId,
@@ -108,6 +212,7 @@ export function GroupDirectory({
 }: Props) {
   const t = socialCopy.groups
   const [createOpen, setCreateOpen] = useState(false)
+  const [joinError, setJoinError] = useState<string | null>(null)
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl px-3 py-4 sm:px-6 sm:py-6 lg:px-10">
@@ -201,6 +306,14 @@ export function GroupDirectory({
           </button>
         </form>
       </div>
+
+      <PendingInviteBanner lang={lang} invites={pendingInvites} />
+
+      {joinError ? (
+        <Alert tone="error" flat className="mt-4">
+          {joinError}
+        </Alert>
+      ) : null}
 
       {migrationRequired ? (
         <Alert tone="info" flat className="mt-6">
@@ -301,7 +414,12 @@ export function GroupDirectory({
                         <span className="truncate">@{group.owner.username}</span>
                       </Link>
 
-                      <JoinButton lang={lang} group={group} memberId={memberId} />
+                      <JoinButton
+                        lang={lang}
+                        group={group}
+                        memberId={memberId}
+                        onError={setJoinError}
+                      />
                     </div>
                   </div>
                 </div>

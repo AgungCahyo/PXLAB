@@ -7,6 +7,8 @@ import { canonicalSiteOrigin, parseStudioOrigin, PRODUCTION_STUDIO_ORIGIN, studi
 import {
   parsePublishAllowPngDownload,
   parsePublishColorUsage,
+  parsePublishSlug,
+  parsePublishUuid,
   pngSize,
   publishEpochAllowed,
   studioArtworkContent,
@@ -26,7 +28,7 @@ describe("studio handoff and publish contract", () => {
     resetHandoffTickets()
   })
 
-  it("opens a sealed identity once and does not carry a studio project", async () => {
+  it("opens a sealed identity once and forwards optional community context without studio project data", async () => {
     process.env.STUDIO_HANDOFF_SECRET = SECRET
     const code = await sealStudioHandoff({
       v: 1,
@@ -43,11 +45,27 @@ describe("studio handoff and publish contract", () => {
       refreshToken: "refresh-token-value",
       expiresAt: Date.now() + 3_600_000,
       epoch: 2,
+      context: {
+        challengeSlug: "dungeon-4col",
+        groupSlug: "isometric-guild",
+        canvasPreset: "sprite",
+        palette: ["#15131C", "#FF4F00"],
+        themeTag: "dungeon",
+        returnTo: "/en/challenges/dungeon-4col",
+      },
     })
     expect(code).toBeTruthy()
     const opened = await openStudioHandoff(code ?? "")
     expect(opened?.user.username).toBe("ada")
     expect(opened?.epoch).toBe(2)
+    expect(opened?.context).toEqual({
+      challengeSlug: "dungeon-4col",
+      groupSlug: "isometric-guild",
+      canvasPreset: "sprite",
+      palette: ["#15131C", "#FF4F00"],
+      themeTag: "dungeon",
+      returnTo: "/en/challenges/dungeon-4col",
+    })
     expect(JSON.stringify(opened)).not.toMatch(/layers|frames|documentJson/)
     expect(await openStudioHandoff(code ?? "")).toBeNull()
   })
@@ -78,7 +96,7 @@ describe("studio handoff and publish contract", () => {
     expect(await openStudioHandoff(tooLong ?? "")).toBeNull()
   })
 
-  it("puts only a nonce and validated deep-link ids in the bridge and consumes a memory ticket once", () => {
+  it("puts only a nonce and validated deep-link/context params in the bridge and consumes a memory ticket once", () => {
     expect(parseStudioOrigin("https://user:pass@evil.example/steal")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000/editor?next=1")).toBeNull()
     expect(parseStudioOrigin("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000")
@@ -104,17 +122,40 @@ describe("studio handoff and publish contract", () => {
     const deepLinked = handoffDocument("http://127.0.0.1:3000", nonce, {
       projectId: "proj-abc_12345",
       remixFrom: "44444444-4444-4444-8444-444444444444",
+      challengeSlug: "dungeon-4col",
+      groupSlug: "isometric-guild",
+      canvasPreset: "sprite",
+      palette: ["#15131c", "#ff4f00"],
+      themeTag: "dungeon",
+      returnTo: "/en/challenges/dungeon-4col",
     })
     expect(deepLinked).toContain(`pxlb_nonce=${nonce}`)
     expect(deepLinked).toContain("project=proj-abc_12345")
     expect(deepLinked).toContain("remix_from=44444444-4444-4444-8444-444444444444")
+    expect(deepLinked).toContain("challenge=dungeon-4col")
+    expect(deepLinked).toContain("group=isometric-guild")
+    expect(deepLinked).toContain("canvas=sprite")
+    expect(deepLinked).toContain("theme=dungeon")
+    expect(deepLinked).toContain("return_to=%2Fen%2Fchallenges%2Fdungeon-4col")
 
     const rejectedInvalid = handoffDocument("http://127.0.0.1:3000", nonce, {
       projectId: "../evil<script>",
       remixFrom: "not-a-uuid",
+      challengeSlug: "../bad",
+      groupSlug: "x",
+      canvasPreset: "giant-bad" as never,
+      palette: ["not-hex"],
+      themeTag: "bad tag!",
+      returnTo: "https://evil.example/phish",
     })
     expect(rejectedInvalid).not.toContain("project=")
     expect(rejectedInvalid).not.toContain("remix_from=")
+    expect(rejectedInvalid).not.toContain("challenge=")
+    expect(rejectedInvalid).not.toContain("group=")
+    expect(rejectedInvalid).not.toContain("canvas=")
+    expect(rejectedInvalid).not.toContain("palette=")
+    expect(rejectedInvalid).not.toContain("theme=")
+    expect(rejectedInvalid).not.toContain("return_to=")
 
     const errHtml = handoffErrorDocument({
       lang: "id",
@@ -135,7 +176,7 @@ describe("studio handoff and publish contract", () => {
     expect(publishEpochAllowed(2, 1)).toBe(false)
   })
 
-  it("keeps tokens out of the handoff response and publish source", () => {
+  it("keeps tokens out of the handoff response, withholds refreshToken from /session, and supports publish links", () => {
     const handoff = readFileSync(new URL("../../app/api/studio/handoff/route.ts", import.meta.url), "utf8")
     const session = readFileSync(new URL("../../app/api/studio/session/route.ts", import.meta.url), "utf8")
     const publish = readFileSync(new URL("../../app/api/studio/publish/route.ts", import.meta.url), "utf8")
@@ -146,6 +187,9 @@ describe("studio handoff and publish contract", () => {
     expect(handoff).toMatch(/isStudioOrigin\(rawOrigin\)/)
     expect(session).toMatch(/body\.nonce/)
     expect(session).not.toMatch(/pxlb_code/)
+    expect(session).not.toMatch(/refreshToken:\s*payload\.refreshToken/)
+    expect(session).toMatch(/sessionMode:\s*"access_token_only"/)
+    expect(session).toMatch(/reauthPath:\s*"\/api\/studio\/handoff"/)
     expect(publish).toMatch(/eq\("user_id", user\.id\)/)
     expect(publish).not.toMatch(/source\.json/)
     expect(publish).toMatch(/discardDraft/)
@@ -153,10 +197,13 @@ describe("studio handoff and publish contract", () => {
     expect(publish).toMatch(/creationTagsSchema/)
     expect(publish).toMatch(/parsePublishColorUsage/)
     expect(publish).toMatch(/parsePublishAllowPngDownload/)
+    expect(publish).toMatch(/forkedFrom/)
+    expect(publish).toMatch(/challengeUrl/)
+    expect(publish).toMatch(/groupUrl/)
     expect(publish).toMatch(/\?v=\$\{Date\.now\(\)\}/)
   })
 
-  it("accepts a cover PNG, validates metadata helpers, and extracts Studio project ids", () => {
+  it("accepts a cover PNG, validates metadata and publish helpers, and extracts Studio project ids", () => {
     const bytes = new Uint8Array(32)
     bytes.set([137, 80, 78, 71, 13, 10, 26, 10])
     const view = new DataView(bytes.buffer)
@@ -178,6 +225,10 @@ describe("studio handoff and publish contract", () => {
     expect(parsePublishAllowPngDownload("maybe")).toBeNull()
     expect(parsePublishColorUsage('[{"hex":"#ff4f00","count":12}]')).toEqual([{ hex: "#FF4F00", count: 12 }])
     expect(parsePublishColorUsage('[{"hex":"not-a-hex","count":12}]')).toBeNull()
+    expect(parsePublishUuid("11111111-1111-4111-8111-111111111111")).toBe("11111111-1111-4111-8111-111111111111")
+    expect(parsePublishUuid("invalid")).toBeNull()
+    expect(parsePublishSlug("Micro-Dungeon-4c")).toBe("micro-dungeon-4c")
+    expect(parsePublishSlug("x")).toBeNull()
 
     const studioCard = cardFromRow({
       id: "c1",
@@ -205,7 +256,7 @@ describe("studio handoff and publish contract", () => {
     expect(socialNav).toMatch(/\/api\/studio\/handoff\?lang=\$\{lang\}/)
     expect(dashboard).toMatch(/dashboard-studio-link/)
     expect(createEdit).toMatch(/studioProjectIdFromContent\(creation\.content\)/)
-    expect(createEdit).toMatch(/redirect\(`\/api\/studio\/handoff\?lang=\$\{raw\}&project=/)
+    expect(createEdit).toMatch(/redirect\(`\/api\/studio\/handoff\?/)
     expect(worksRow).toMatch(/studioEditHref/)
     expect(worksRow).toMatch(/studioBadgeShort/)
     expect(detail).toMatch(/studioProjectIdFromContent\(creation\.content\)/)

@@ -113,3 +113,18 @@ export function parsePublishAllowPngDownload(raw: unknown): boolean | null {
 export function publishEpochAllowed(stored: number, presented: number): boolean {
   return Number.isInteger(stored) && stored >= 0 && Number.isInteger(presented) && presented === stored
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function parsePublishUuid(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim().toLowerCase()
+  return UUID_RE.test(trimmed) ? trimmed : null
+}
+
+export function parsePublishSlug(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim().toLowerCase()
+  return /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(trimmed) ? trimmed : null
+}
+

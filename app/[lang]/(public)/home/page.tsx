@@ -9,6 +9,7 @@ import { HomeFeed } from "@/components/social/HomeFeed"
 import { FeedSkeleton } from "@/components/social/Skeleton"
 import { SocialEmptyState } from "@/components/social/SocialEmptyState"
 import { socialButtonClass } from "@/components/social/socialButton"
+import { listChallenges } from "@/features/communities/queries"
 import { listFollowingIds } from "@/features/community/follows"
 import { listPopularCreationTags } from "@/features/creations/queries"
 import { listHomeFeed, type FeedKind } from "@/features/feed/queries"
@@ -70,8 +71,24 @@ export default async function HomePage({
 }
 
 async function HomeSidebarSlot({ lang }: { lang: Lang }) {
-  const trendingTags = await listPopularCreationTags(8)
-  return <HomeExploreSidebar lang={lang} trendingTags={trendingTags} />
+  const [trendingTags, challengesRes] = await Promise.all([
+    listPopularCreationTags(8),
+    listChallenges({ status: "active", viewerId: null, limit: 3 }),
+  ])
+  const activeChallenges = challengesRes.items.map((ch) => ({
+    id: ch.id,
+    slug: ch.slug,
+    title: ch.title,
+    endsAt: ch.endsAt,
+    entryCount: ch.entryCount,
+  }))
+  return (
+    <HomeExploreSidebar
+      lang={lang}
+      trendingTags={trendingTags}
+      activeChallenges={activeChallenges}
+    />
+  )
 }
 
 async function HomeResults({ lang, feed, page }: { lang: Lang; feed: FeedKind; page: number }) {

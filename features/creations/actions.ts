@@ -242,7 +242,13 @@ export async function createDraftAction(
   if (error || !data) return { error: "invalid_input" }
 
   revalidateCreation(lang, data.id as string, profile.username)
-  redirect(href(lang, `/create/${data.id}`))
+  const nextParams = new URLSearchParams()
+  const rawChallenge = String(formData.get("challengeSlug") ?? "").trim().toLowerCase()
+  const rawGroup = String(formData.get("groupSlug") ?? "").trim().toLowerCase()
+  if (/^[a-z0-9-]{3,60}$/.test(rawChallenge)) nextParams.set("challenge", rawChallenge)
+  if (/^[a-z0-9-]{3,60}$/.test(rawGroup)) nextParams.set("group", rawGroup)
+  const qs = nextParams.toString()
+  redirect(`${href(lang, `/create/${data.id}`)}${qs ? `?${qs}` : ""}`)
 }
 
 export async function updateCreationAction(

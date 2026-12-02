@@ -3,24 +3,37 @@
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Trophy } from "lucide-react"
 import { Search } from "pixelarticons/react"
 import { exploreHref, formatCreationTag } from "@/lib/creations"
 import { copy } from "../../lib/copy"
 import { socialCopy } from "@/lib/copy-social"
-import type { Lang } from "@/lib/i18n"
+import { formatDayMonthYear } from "@/lib/format"
+import { href, type Lang } from "@/lib/i18n"
 import { EXPLORE_SEARCH_MAX, SEARCH_MIN_LENGTH } from "@/lib/site"
+
+export type SidebarChallengeItem = {
+  id: string
+  slug: string
+  title: string
+  endsAt: string
+  entryCount: number
+}
 
 export function HomeExploreSidebar({
   lang,
   trendingTags,
+  activeChallenges = [],
 }: {
   lang: Lang
   trendingTags: string[]
+  activeChallenges?: SidebarChallengeItem[]
 }) {
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
   const t = socialCopy.feed
+  const tc = socialCopy.challenges
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -96,6 +109,45 @@ export function HomeExploreSidebar({
             </ul>
           ) : (
             <p className="text-[13px] leading-relaxed text-muted">{t.trendingTagsEmpty[lang]}</p>
+          )}
+        </section>
+
+        <section aria-labelledby="home-challenges-heading" className="grid gap-2.5 border-t border-line pt-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="home-challenges-heading"
+              className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-muted"
+            >
+              <Trophy className="h-3.5 w-3.5 text-[#ff4f00]" aria-hidden />
+              <span>{t.sidebarChallengesTitle[lang]}</span>
+            </h2>
+            <Link
+              href={href(lang, "/challenges")}
+              className="text-[12px] font-medium text-muted transition-colors hover:text-[#ff4f00]"
+            >
+              {t.sidebarChallengesAll[lang]}
+            </Link>
+          </div>
+
+          {activeChallenges.length > 0 ? (
+            <ul className="grid gap-2">
+              {activeChallenges.map((ch) => (
+                <li key={ch.id}>
+                  <Link
+                    href={href(lang, `/challenges/${ch.slug}`)}
+                    className="block border border-line bg-card px-3 py-2.5 transition-colors hover:border-fg/40"
+                  >
+                    <p className="truncate text-[13px] font-semibold text-fg">{ch.title}</p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-muted">
+                      {tc.entriesCount[lang].replace("{count}", String(ch.entryCount))} ·{" "}
+                      {tc.endsOn[lang].replace("{date}", formatDayMonthYear(ch.endsAt, lang))}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13px] leading-relaxed text-muted">{t.sidebarChallengesEmpty[lang]}</p>
           )}
         </section>
       </div>

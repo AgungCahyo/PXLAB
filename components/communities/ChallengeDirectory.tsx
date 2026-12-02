@@ -181,7 +181,11 @@ export function ChallengeDirectory({
                       )}
                     >
                       <Trophy width={14} height={14} aria-hidden />
-                      {ch.status === "active" ? t.statusActive[lang] : t.statusEnded[lang]}
+                      {ch.status === "active"
+                        ? t.statusActive[lang]
+                        : ch.status === "draft"
+                          ? t.statusDraft[lang]
+                          : t.statusEnded[lang]}
                     </span>
                     <span className="text-[12px] tabular-nums text-muted">
                       {formatRemaining(ch.endsAt, ch.status, serverNowMs, lang)}

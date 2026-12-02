@@ -65,7 +65,10 @@ export default async function GroupDetailPage({
       group={data.group}
       members={data.members}
       posts={data.posts}
+      hasMorePosts={data.hasMorePosts}
       challenges={data.challenges}
+      pendingInvites={data.pendingInvites}
+      viewerPendingInvite={data.viewerPendingInvite}
       viewerId={viewer?.id ?? null}
       eligibleWorks={eligibleWorks}
     />

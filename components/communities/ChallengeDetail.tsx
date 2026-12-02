@@ -3,7 +3,8 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useActionState, useEffect, useState } from "react"
-import { Brush, Plus, Trash, Trophy } from "pixelarticons/react"
+import { Brush, Pencil, Plus, Trash, Trophy } from "pixelarticons/react"
+import { CreateChallengeDialog } from "@/components/communities/CreateChallengeDialog"
 import { formatCommunityActionError } from "@/components/communities/CommunityErrors"
 import { CreationCard } from "@/components/creations/CreationCard"
 import { PixelArt } from "@/components/creations/PixelArt"
@@ -22,6 +23,7 @@ import {
   type CommunityModuleActionState,
 } from "@/features/communities/actions"
 import type { ChallengeEntryItem, ChallengeSummary } from "@/features/communities/queries"
+import { challengeMatchesCanvasPreset } from "@/lib/auth/permissions"
 import { creationCategoryLabels } from "@/lib/copy"
 import { socialCopy } from "@/lib/copy-social"
 import { formatDayMonthYear } from "@/lib/format"
@@ -62,11 +64,13 @@ export function ChallengeDetail({
   const t = socialCopy.challenges
 
   const [submitOpen, setSubmitOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [selectedCreationId, setSelectedCreationId] = useState("")
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const isCreator = Boolean(viewerId && viewerId === challenge.creatorId)
   const isActive = challenge.status === "active"
+  const isDraft = challenge.status === "draft"
   const submittedIds = new Set(entries.map((e) => e.creationId))
   const ownEntriesCount = viewerId ? entries.filter((e) => e.userId === viewerId).length : 0
   const maxReached = ownEntriesCount >= CHALLENGE_ENTRIES_PER_USER_MAX
@@ -116,6 +120,19 @@ export function ChallengeDetail({
     ? creationCategoryLabels[challenge.canvasPreset][lang]
     : null
 
+  const createChallengeHref = href(
+    lang,
+    `/create?challenge=${encodeURIComponent(challenge.slug)}`,
+  )
+  const studioHandoffPath = `/api/studio/handoff?lang=${lang}&challenge=${encodeURIComponent(
+    challenge.slug,
+  )}`
+
+  const headerError =
+    (statusState && "error" in statusState && statusState.error) ||
+    (deleteState && "error" in deleteState && deleteState.error) ||
+    null
+
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl px-3 py-4 sm:px-6 sm:py-6 lg:px-10">
       <BackLink href={href(lang, "/challenges")} className="mb-4">
@@ -133,11 +150,15 @@ export function ChallengeDetail({
                 )}
               >
                 <Trophy width={14} height={14} aria-hidden />
-                {isActive ? t.statusActive[lang] : t.statusEnded[lang]}
+                {isActive
+                  ? t.statusActive[lang]
+                  : isDraft
+                    ? t.statusDraft[lang]
+                    : t.statusEnded[lang]}
               </span>
               <span className="text-muted">·</span>
               <span className="tabular-nums text-muted">
-                {(isActive ? t.endsOn[lang] : t.endedOn[lang]).replace(
+                {(isActive || isDraft ? t.endsOn[lang] : t.endedOn[lang]).replace(
                   "{date}",
                   formatDayMonthYear(challenge.endsAt, lang),
                 )}
@@ -206,18 +227,14 @@ export function ChallengeDetail({
             ) : null}
 
             <Link
-              href={href(lang, "/create")}
+              href={createChallengeHref}
               className={socialButtonClass({ variant: "soft", size: "md" })}
             >
               {t.drawHereCta[lang]}
             </Link>
 
             <a
-              href={
-                viewerId
-                  ? `/api/studio/handoff?lang=${lang}`
-                  : loginHref(lang, `/api/studio/handoff?lang=${lang}`)
-              }
+              href={viewerId ? studioHandoffPath : loginHref(lang, studioHandoffPath)}
               className={socialButtonClass({ variant: "soft", size: "md" })}
             >
               <Brush width={16} height={16} aria-hidden />
@@ -226,6 +243,15 @@ export function ChallengeDetail({
 
             {isCreator ? (
               <>
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(true)}
+                  className={socialButtonClass({ variant: "soft", size: "md" })}
+                >
+                  <Pencil width={16} height={16} aria-hidden />
+                  <span>{t.editCta[lang]}</span>
+                </button>
+
                 <form action={statusAction}>
                   <input type="hidden" name="challengeId" value={challenge.id} />
                   <input type="hidden" name="status" value={isActive ? "ended" : "active"} />
@@ -254,6 +280,12 @@ export function ChallengeDetail({
             ) : null}
           </div>
         </div>
+
+        {headerError ? (
+          <Alert tone="error" flat className="mt-4">
+            {formatCommunityActionError(headerError, lang, "challenge")}
+          </Alert>
+        ) : null}
 
         {confirmDelete && isCreator ? (
           <Alert tone="error" flat className="mt-4">
@@ -359,6 +391,12 @@ export function ChallengeDetail({
           </span>
         </div>
 
+        {withdrawState && "error" in withdrawState ? (
+          <Alert tone="error" flat className="mt-4">
+            {formatCommunityActionError(withdrawState.error, lang, "challenge")}
+          </Alert>
+        ) : null}
+
         {entries.length === 0 ? (
           <SocialEmptyState
             className="mt-5 rounded-none border border-dashed border-line bg-soft px-4 py-10"
@@ -449,7 +487,7 @@ export function ChallengeDetail({
             <div className="border border-dashed border-line bg-soft p-4 text-[13px] text-muted">
               <p>{t.noPublishedArtworks[lang]}</p>
               <Link
-                href={href(lang, "/create")}
+                href={createChallengeHref}
                 className={cn(socialButtonClass({ variant: "brand", size: "sm" }), "mt-3")}
               >
                 {t.drawHereCta[lang]}
@@ -460,6 +498,9 @@ export function ChallengeDetail({
               {eligibleWorks.map((work) => {
                 const already = submittedIds.has(work.id)
                 const selected = selectedCreationId === work.id
+                const presetMatches = challenge.canvasPreset
+                  ? challengeMatchesCanvasPreset(challenge.canvasPreset, work.category)
+                  : null
                 return (
                   <button
                     key={work.id}
@@ -482,6 +523,15 @@ export function ChallengeDetail({
                     {already ? (
                       <p className="text-[10px] font-semibold uppercase text-muted">
                         {t.alreadySubmitted[lang]}
+                      </p>
+                    ) : presetMatches !== null ? (
+                      <p
+                        className={cn(
+                          "text-[10px] font-medium",
+                          presetMatches ? "text-moss" : "text-muted",
+                        )}
+                      >
+                        {presetMatches ? t.presetMatch[lang] : t.presetDifferent[lang]}
                       </p>
                     ) : null}
                   </button>
@@ -517,6 +567,15 @@ export function ChallengeDetail({
           </div>
         </form>
       </Dialog>
+
+      {isCreator ? (
+        <CreateChallengeDialog
+          lang={lang}
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          editing={challenge}
+        />
+      ) : null}
     </div>
   )
 }

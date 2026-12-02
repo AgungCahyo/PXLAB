@@ -1,9 +1,13 @@
 import type { Lang } from "@/lib/i18n"
+import { isCreationCategory } from "@/lib/site"
 import { parseStudioOrigin } from "@/lib/studio/origins"
 import { isStudioProjectId } from "@/lib/studio/publish"
 
 const NONCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SLUG = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/
+const THEME_TAG = /^[a-z0-9_-]{2,24}$/
+const HEX_COLOR = /^#[0-9A-F]{6}$/
 
 export function isHandoffNonce(value: string): boolean {
   return NONCE.test(value)
@@ -13,14 +17,47 @@ export function isStudioRemixId(value: string): boolean {
   return UUID.test(value)
 }
 
+export function isStudioContextSlug(value: string): boolean {
+  return SLUG.test(value)
+}
+
+export function isStudioThemeTag(value: string): boolean {
+  return THEME_TAG.test(value)
+}
+
+export function sanitizeStudioReturnTo(value: string | null | undefined): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) return null
+  if (trimmed.length > 160) return null
+  return trimmed
+}
+
+export function sanitizeStudioPalette(values: readonly string[] | null | undefined): string[] {
+  if (!values || values.length === 0) return []
+  const cleaned = values
+    .map((item) => {
+      const normalized = item.trim().toUpperCase()
+      return normalized.startsWith("#") ? normalized : `#${normalized}`
+    })
+    .filter((item) => HEX_COLOR.test(item))
+  return [...new Set(cleaned)].slice(0, 16)
+}
+
 export type HandoffBridgeOptions = {
   projectId?: string | null
   remixFrom?: string | null
+  challengeSlug?: string | null
+  groupSlug?: string | null
+  canvasPreset?: string | null
+  palette?: string[] | null
+  themeTag?: string | null
+  returnTo?: string | null
 }
 
 /**
- * HTML bridge. The Studio URL fragment carries the nonce (and optional validated deep-link ids) only.
- * The sealed session, access token, and refresh token stay on the server.
+ * HTML bridge. The Studio URL fragment carries the nonce (and optional validated deep-link ids/context) only.
+ * The sealed session and tokens stay on the server.
  */
 export function handoffDocument(
   studioOrigin: string,
@@ -36,6 +73,26 @@ export function handoffDocument(
   }
   if (options?.remixFrom && isStudioRemixId(options.remixFrom)) {
     fragment.set("remix_from", options.remixFrom.toLowerCase())
+  }
+  if (options?.challengeSlug && isStudioContextSlug(options.challengeSlug.toLowerCase())) {
+    fragment.set("challenge", options.challengeSlug.toLowerCase())
+  }
+  if (options?.groupSlug && isStudioContextSlug(options.groupSlug.toLowerCase())) {
+    fragment.set("group", options.groupSlug.toLowerCase())
+  }
+  if (options?.canvasPreset && isCreationCategory(options.canvasPreset)) {
+    fragment.set("canvas", options.canvasPreset)
+  }
+  const palette = sanitizeStudioPalette(options?.palette)
+  if (palette.length > 0) {
+    fragment.set("palette", palette.join(","))
+  }
+  if (options?.themeTag && isStudioThemeTag(options.themeTag.toLowerCase())) {
+    fragment.set("theme", options.themeTag.toLowerCase())
+  }
+  const returnTo = sanitizeStudioReturnTo(options?.returnTo)
+  if (returnTo) {
+    fragment.set("return_to", returnTo)
   }
   const target = `${origin}/#${fragment.toString()}`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>PXLB</title></head><body><script>location.replace(${JSON.stringify(target)})</script></body></html>`

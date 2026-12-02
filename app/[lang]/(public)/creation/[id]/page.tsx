@@ -316,6 +316,7 @@ export default async function CreationDetailPage({
         <CreationConversationSlot
           lang={lang}
           creationId={creation.id}
+          creationOwnerId={creation.user_id}
           title={title}
           source={creation.source}
           forkedFrom={creation.forked_from}
@@ -356,6 +357,7 @@ export default async function CreationDetailPage({
 async function CreationConversationSlot({
   lang,
   creationId,
+  creationOwnerId,
   title,
   source,
   forkedFrom,
@@ -364,6 +366,7 @@ async function CreationConversationSlot({
 }: {
   lang: Lang
   creationId: string
+  creationOwnerId: string
   title: string
   source: { id: string; title: string; authorUsername: string } | null
   forkedFrom: string | null
@@ -375,6 +378,7 @@ async function CreationConversationSlot({
     <CreationCommunity
       lang={lang}
       creationId={creationId}
+      creationOwnerId={creationOwnerId}
       title={title}
       source={source}
       forkedFrom={forkedFrom}

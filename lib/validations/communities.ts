@@ -146,3 +146,63 @@ export const submitChallengeEntrySchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
 })
+
+export const updateGroupPostSchema = z.object({
+  postId: groupPostIdSchema,
+  body: z.string().trim().min(1).max(GROUP_POST_BODY_MAX),
+})
+
+export const groupInviteIdSchema = z.string().uuid()
+
+export const inviteGroupMemberSchema = z.object({
+  groupId: groupIdSchema,
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((v) => v.replace(/^@+/, ""))
+    .pipe(z.string().regex(/^[a-z0-9_]{3,20}$/)),
+})
+
+export const respondGroupInviteSchema = z.object({
+  inviteId: groupInviteIdSchema,
+  decision: z.enum(["accepted", "declined"]),
+})
+
+export const updateGroupMemberRoleSchema = z.object({
+  groupId: groupIdSchema,
+  targetUserId: z.string().uuid(),
+  role: z.enum(["member", "moderator"]),
+})
+
+export const removeGroupMemberSchema = z.object({
+  groupId: groupIdSchema,
+  targetUserId: z.string().uuid(),
+})
+
+export const updateChallengeSchema = z.object({
+  challengeId: challengeIdSchema,
+  title: z.string().trim().min(CHALLENGE_TITLE_MIN).max(CHALLENGE_TITLE_MAX),
+  prompt: z.string().trim().min(CHALLENGE_PROMPT_MIN).max(CHALLENGE_PROMPT_MAX),
+  themeTag: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => {
+      if (!v) return null
+      const cleaned = v
+        .toLowerCase()
+        .replace(/^#+/, "")
+        .replace(/[^a-z0-9_-]/g, "")
+        .slice(0, 24)
+      return cleaned.length >= 2 ? cleaned : null
+    }),
+  canvasPreset: z
+    .enum(CREATION_CATEGORIES)
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  paletteConstraint: z.array(z.string().regex(HEX_COLOR_REGEX)).max(CHALLENGE_PALETTE_MAX).default([]),
+  extendDays: z.coerce.number().int().min(0).max(60).optional(),
+})
+

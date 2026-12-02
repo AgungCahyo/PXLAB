@@ -84,17 +84,38 @@ function SizeChoice({
 export function PixelNewForm({
   lang,
   onCancel,
+  challengeContext = null,
+  groupContext = null,
 }: {
   lang: Lang
   onCancel: () => void
+  challengeContext?: {
+    id: string
+    slug: string
+    title: string
+    canvasPreset: string | null
+  } | null
+  groupContext?: {
+    id: string
+    slug: string
+    name: string
+  } | null
 }) {
   const [state, action, pending] = useActionState<CreationActionState, FormData>(
     createDraftAction,
     null,
   )
+  const matchedPreset = useMemo(() => {
+    const raw = challengeContext?.canvasPreset
+    if (!raw) return null
+    return PIXEL_SIZE_PRESETS.find((item) => item.id === raw) ?? null
+  }, [challengeContext?.canvasPreset])
+
   const [title, setTitle] = useState("")
   const [titleError, setTitleError] = useState(false)
-  const [preset, setPreset] = useState<PixelSizePresetId | "custom">(PIXEL_DEFAULT_PRESET)
+  const [preset, setPreset] = useState<PixelSizePresetId | "custom">(
+    matchedPreset?.id ?? PIXEL_DEFAULT_PRESET,
+  )
   const [customWidth, setCustomWidth] = useState(128)
   const [customHeight, setCustomHeight] = useState(64)
   const [ground, setGround] = useState<PixelStageGround>("paper")
@@ -153,6 +174,37 @@ export function PixelNewForm({
       <input type="hidden" name="width" value={size.width} />
       <input type="hidden" name="height" value={size.height} />
       <input type="hidden" name="stage_ground" value={ground} />
+      {challengeContext ? (
+        <input type="hidden" name="challengeSlug" value={challengeContext.slug} />
+      ) : null}
+      {groupContext ? (
+        <input type="hidden" name="groupSlug" value={groupContext.slug} />
+      ) : null}
+
+      {challengeContext || groupContext ? (
+        <Alert tone="info" flat>
+          <div className="grid gap-0.5 text-[12px]">
+            {challengeContext ? (
+              <p className="font-medium text-fg">
+                {copy.createForChallengeTitle[lang].replace("{title}", challengeContext.title)}
+              </p>
+            ) : null}
+            {groupContext ? (
+              <p className="font-medium text-fg">
+                {copy.createForGroupTitle[lang].replace("{name}", groupContext.name)}
+              </p>
+            ) : null}
+            {matchedPreset ? (
+              <p className="text-muted">
+                {copy.createRecommendedSize[lang].replace(
+                  "{size}",
+                  formatPixelSize(matchedPreset.width, matchedPreset.height),
+                )}
+              </p>
+            ) : null}
+          </div>
+        </Alert>
+      ) : null}
 
       {state && "error" in state ? (
         <Alert tone="error" flat>

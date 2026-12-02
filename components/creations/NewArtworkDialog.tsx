@@ -80,14 +80,40 @@ export function NewArtworkTrigger({
   )
 }
 
+export type NewArtworkChallengeContext = {
+  id: string
+  slug: string
+  title: string
+  canvasPreset: string | null
+}
+
+export type NewArtworkGroupContext = {
+  id: string
+  slug: string
+  name: string
+}
+
 /** Direct visit to `/create`: the dialog owns its open state and returns to works. */
-export function NewArtworkRouteDialog({ lang }: { lang: Lang }) {
+export function NewArtworkRouteDialog({
+  lang,
+  challengeContext = null,
+  groupContext = null,
+}: {
+  lang: Lang
+  challengeContext?: NewArtworkChallengeContext | null
+  groupContext?: NewArtworkGroupContext | null
+}) {
   const router = useRouter()
   const close = () => router.push(href(lang, "/dashboard"))
 
   return (
     <NewArtworkDialog lang={lang} onClose={close}>
-      <PixelNewForm lang={lang} onCancel={close} />
+      <PixelNewForm
+        lang={lang}
+        onCancel={close}
+        challengeContext={challengeContext}
+        groupContext={groupContext}
+      />
     </NewArtworkDialog>
   )
 }
