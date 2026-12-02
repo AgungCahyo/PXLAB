@@ -173,3 +173,32 @@ export function isReportTargetType(value: string): value is ReportTargetType {
 export function isReportStatus(value: string): value is ReportStatus {
   return (REPORT_STATUSES as readonly string[]).includes(value);
 }
+
+/** Groups & Challenges constants and abuse limits. */
+export const GROUP_VISIBILITIES = ["public", "invite_only"] as const;
+export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number];
+export const GROUP_ROLES = ["owner", "moderator", "member"] as const;
+export type GroupRole = (typeof GROUP_ROLES)[number];
+export const GROUP_NAME_MIN = 3;
+export const GROUP_NAME_MAX = 60;
+export const GROUP_SLUG_MIN = 3;
+export const GROUP_SLUG_MAX = 40;
+export const GROUP_DESC_MAX = 500;
+export const GROUP_RULES_MAX = 800;
+export const GROUP_POST_BODY_MAX = 800;
+export const GROUP_CREATE_PER_DAY = 5;
+export const GROUP_POST_PER_HOUR = 16;
+
+export const CHALLENGE_STATUSES = ["draft", "active", "ended"] as const;
+export type ChallengeStatus = (typeof CHALLENGE_STATUSES)[number];
+export const CHALLENGE_TITLE_MIN = 3;
+export const CHALLENGE_TITLE_MAX = 80;
+export const CHALLENGE_SLUG_MIN = 3;
+export const CHALLENGE_SLUG_MAX = 50;
+export const CHALLENGE_PROMPT_MIN = 10;
+export const CHALLENGE_PROMPT_MAX = 800;
+export const CHALLENGE_ENTRY_NOTE_MAX = 240;
+export const CHALLENGE_PALETTE_MAX = 16;
+export const CHALLENGE_ENTRIES_PER_USER_MAX = 3;
+export const CHALLENGE_CREATE_PER_DAY = 4;
+

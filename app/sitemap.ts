@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next"
 import { LANGS } from "@/lib/i18n"
 import { SITE_URL } from "@/lib/site"
 
-const PUBLIC_PATHS = ["/", "/explore", "/creators", "/space"] as const
+const PUBLIC_PATHS = ["/", "/explore", "/creators", "/groups", "/challenges", "/space"] as const
 
 /** Public indexable routes (id default rewrite + /en). Member/create omitted. */
 export default function sitemap(): MetadataRoute.Sitemap {

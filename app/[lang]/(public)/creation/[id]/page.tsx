@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -17,6 +18,7 @@ import { SaveCreationButton } from "@/components/feeds/SaveCreationButton"
 import { Alert } from "@/components/ui/Alert"
 import { BackButton } from "@/components/ui/BackButton"
 import { PixelIcon } from "@/components/ui/PixelIcon"
+import { getCreationCommunityLinks } from "@/features/communities/queries"
 import { isFollowing } from "@/features/community/follows"
 import { isCreationArchived, isCreationSaved } from "@/features/feeds/queries"
 import { countCommentsOnCreation, getReactionSummary, listConversation } from "@/features/community/queries"
@@ -102,7 +104,7 @@ export default async function CreationDetailPage({
         avatarUrl: profile.avatar_url,
       }
     : null
-  const [reaction, remixCount, following, commentCount, saved, archived] = await Promise.all([
+  const [reaction, remixCount, following, commentCount, saved, archived, communityLinks] = await Promise.all([
     getReactionSummary(creation.id, member?.id ?? null),
     creation.type === "pixel" ? countPublishedRemixes(creation.id) : Promise.resolve(0),
     profile && profile.id !== creation.user_id
@@ -111,6 +113,7 @@ export default async function CreationDetailPage({
     countCommentsOnCreation(creation.id),
     isCreationSaved(creation.id),
     isCreationArchived(creation.id),
+    getCreationCommunityLinks(creation.id),
   ])
   const isOwner = profile?.id === creation.user_id
   const title = displayTitle(creation.title, lang)
@@ -170,6 +173,30 @@ export default async function CreationDetailPage({
       ) : null}
 
       <CreationTags lang={lang} tags={creation.tags} />
+      {communityLinks.challenges.length > 0 || communityLinks.groups.length > 0 ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          {communityLinks.challenges.map((ch) => (
+            <Link
+              key={ch.id}
+              href={href(lang, `/challenges/${ch.slug}`)}
+              className="inline-flex min-h-7 items-center gap-1.5 border border-line bg-soft px-2.5 py-0.5 font-medium text-fg transition-colors hover:border-[#ff4f00] hover:text-[#ff4f00]"
+            >
+              <span>{socialCopy.nav.challenge[lang]}:</span>
+              <span>{ch.title}</span>
+            </Link>
+          ))}
+          {communityLinks.groups.map((gp) => (
+            <Link
+              key={gp.id}
+              href={href(lang, `/groups/${gp.slug}`)}
+              className="inline-flex min-h-7 items-center gap-1.5 border border-line bg-soft px-2.5 py-0.5 font-medium text-fg transition-colors hover:border-[#ff4f00] hover:text-[#ff4f00]"
+            >
+              <span>{socialCopy.nav.groups[lang]}:</span>
+              <span>{gp.name}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
       {isPixel ? <CreationColorPalette lang={lang} usage={creation.color_usage} /> : null}
 
       <div className="mt-5 flex flex-wrap items-center gap-1 border-y border-line py-2">

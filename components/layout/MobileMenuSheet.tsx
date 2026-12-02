@@ -177,20 +177,20 @@ export function MobileMenuSheet({ lang, member, open, onClose }: Props) {
             <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
               {t.communities[lang]}
             </p>
-            <div className="flex min-h-11 items-center gap-3 rounded-[2px] px-3 text-[14px] font-medium text-muted opacity-65">
-              <Users width={20} height={20} className="shrink-0" aria-hidden="true" />
-              <span className="truncate">{t.groups[lang]}</span>
-              <span className="ml-auto rounded-[2px] border border-line bg-soft px-2 py-0.5 text-[10px] font-semibold text-muted">
-                {t.groupsSoon[lang]}
-              </span>
-            </div>
-            <div className="flex min-h-11 items-center gap-3 rounded-[2px] px-3 text-[14px] font-medium text-muted opacity-65">
-              <Trophy width={20} height={20} className="shrink-0" aria-hidden="true" />
-              <span className="truncate">{t.challenge[lang]}</span>
-              <span className="ml-auto rounded-[2px] border border-line bg-soft px-2 py-0.5 text-[10px] font-semibold text-muted">
-                {t.challengeSoon[lang]}
-              </span>
-            </div>
+            <RowLink
+              href={href(lang, "/groups")}
+              label={t.groups[lang]}
+              icon={<Users width={20} height={20} />}
+              active={isActive("/groups")}
+              onClick={onClose}
+            />
+            <RowLink
+              href={href(lang, "/challenges")}
+              label={t.challenge[lang]}
+              icon={<Trophy width={20} height={20} />}
+              active={isActive("/challenges") || isActive("/challenge")}
+              onClick={onClose}
+            />
           </div>
 
           {/* OTHER FEEDS Group */}

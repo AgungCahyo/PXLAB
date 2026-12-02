@@ -102,6 +102,20 @@ export function SiteNav({ lang, member }: { lang: Lang; member: NavMember }) {
             </Link>
           )
         })}
+        <Link
+          href={href(lang, "/groups")}
+          aria-current={isActive("/groups") ? "page" : undefined}
+          className={itemClass(isActive("/groups"))}
+        >
+          {socialCopy.nav.groups[lang]}
+        </Link>
+        <Link
+          href={href(lang, "/challenges")}
+          aria-current={isActive("/challenges") || isActive("/challenge") ? "page" : undefined}
+          className={itemClass(isActive("/challenges") || isActive("/challenge"))}
+        >
+          {socialCopy.nav.challenge[lang]}
+        </Link>
         <a
           href={member ? `/api/studio/handoff?lang=${lang}` : loginHref(lang, `/api/studio/handoff?lang=${lang}`)}
           className={itemClass(false)}

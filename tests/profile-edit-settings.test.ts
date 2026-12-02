@@ -79,8 +79,9 @@ describe("profile edit and compact settings", () => {
 
   it("puts Challenge and Settings in every navigation surface", () => {
     expect(nav).toMatch(/key: "challenge"/)
-    expect(nav).toMatch(/soon: true/)
-    expect(nav).toMatch(/t\.challengeSoon\[lang\]/)
+    expect(nav).toMatch(/href\(lang, "\/challenges"\)/)
+    expect(nav).toMatch(/key: "groups"/)
+    expect(nav).toMatch(/href\(lang, "\/groups"\)/)
     expect(nav).toMatch(/t\.dashboardHint\[lang\]/)
     expect(nav).toMatch(/href\(lang, "\/settings"\)/)
     expect(nav).toMatch(/href\(lang, "\/profile\/edit"\)/)

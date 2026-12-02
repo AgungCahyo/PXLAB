@@ -97,3 +97,50 @@ export function canDownloadCreationPng(args: {
   if (args.viewerId && args.viewerId === args.ownerId) return true
   return args.status === "published" && args.allowPngDownload
 }
+
+export function canManageGroup(args: {
+  sessionUserId: string | null
+  ownerId: string
+  memberRole?: "owner" | "moderator" | "member" | null
+}) {
+  if (!args.sessionUserId) return false
+  if (args.sessionUserId === args.ownerId) return true
+  return args.memberRole === "owner" || args.memberRole === "moderator"
+}
+
+export function canEditGroupDetails(sessionUserId: string | null, ownerId: string) {
+  return Boolean(sessionUserId) && sessionUserId === ownerId
+}
+
+export function canPostInGroup(args: {
+  sessionUserId: string | null
+  isMember: boolean
+}) {
+  return Boolean(args.sessionUserId) && args.isMember
+}
+
+export function canManageChallenge(args: {
+  sessionUserId: string | null
+  creatorId: string
+}) {
+  return Boolean(args.sessionUserId) && args.sessionUserId === args.creatorId
+}
+
+export function canSubmitToChallenge(args: {
+  sessionUserId: string | null
+  challengeStatus: "draft" | "active" | "ended"
+  endsAt: string
+  startsAt?: string
+  groupId: string | null
+  isGroupMember?: boolean
+  nowMs?: number
+}) {
+  if (!args.sessionUserId) return false
+  if (args.challengeStatus !== "active") return false
+  const now = args.nowMs ?? Date.now()
+  if (args.startsAt && new Date(args.startsAt).getTime() > now) return false
+  if (new Date(args.endsAt).getTime() < now) return false
+  if (args.groupId && !args.isGroupMember) return false
+  return true
+}
+

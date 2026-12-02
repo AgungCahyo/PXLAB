@@ -35,8 +35,8 @@ import { cn } from "@/lib/utils"
 
 /** /[lang]/home exists (Phase 5). Set to false to hide Home from the nav without touching the route. */
 export const HOME_FEED_READY = true
-/** Communities heading flag kept for architecture and test backward compatibility. */
-export const COMMUNITIES_READY = false
+/** Communities section (Groups & Challenges) is active. */
+export const COMMUNITIES_READY = true
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 
@@ -146,19 +146,17 @@ function useItems(lang: Lang, member: NavMember): Item[] {
       href: href(lang, "/groups"),
       label: t.groups[lang],
       Icon: Users,
-      active: false,
-      soon: true,
-      hint: t.groupsSoon[lang],
+      active: isActive("/groups"),
+      hint: t.groups[lang],
       group: "communities",
     },
     {
       key: "challenge",
-      href: href(lang, "/challenge"),
+      href: href(lang, "/challenges"),
       label: t.challenge[lang],
       Icon: Trophy,
-      active: false,
-      soon: true,
-      hint: t.challengeSoon[lang],
+      active: isActive("/challenges") || isActive("/challenge"),
+      hint: t.challenge[lang],
       group: "communities",
     },
   )
